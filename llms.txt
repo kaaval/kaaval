@@ -7,8 +7,13 @@
 ```bash
 git clone https://github.com/kaaval/kaaval.git
 cd kaaval
-make setup-dev
-make scan
+make scan-manifests
+```
+
+Run from the repository root with Make and Python 3.14 on PATH as `python3`. The fixture scan reads local YAML. To consume machine-readable findings, run the following command after the first scan:
+
+```bash
+(cd control-plane && ../.venv/bin/python -m app.cli scan rbac --manifests ../hack/dev/rbac-fixtures.yaml --output json)
 ```
 
 ## Key files
@@ -17,3 +22,5 @@ make scan
 - [docs/contextual-risk-score.md](docs/contextual-risk-score.md) — Explanation of the contextual risk calculation formula.
 - [docs/rbac-rules.md](docs/rbac-rules.md) — Full catalog of RBAC security scanner checks.
 - [docs/ci-integration.md](docs/ci-integration.md) — Recipes for GitLab, GitHub Actions, Jenkins, and Argo CD.
+
+- [Image report import](docs/trivy-grype-integration.md) — CLI and authenticated API for Trivy and Grype reports.

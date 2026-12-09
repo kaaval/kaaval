@@ -74,19 +74,24 @@ Kaaval is fully open source under Apache-2.0 — no open-core split, no feature 
 
 ## Quickstart
 
-### 1. See it work in under two minutes (throwaway cluster)
+### 1. Run a first scan locally
 
-You need Docker, [`kind`](https://kind.sigs.k8s.io/), `kubectl`, and Python 3.14:
+With Git, Make, and Python 3.14 available as `python3`, scan the bundled RBAC manifests. The first run installs the control-plane dependencies into `.venv`. This path needs no cluster, database, or cloud credentials.
 
 ```bash
-git clone https://github.com/kaaval/kaaval && cd kaaval
-make setup-dev        # kind cluster preloaded with deliberately-vulnerable RBAC
-make scan             # findings ranked by contextual risk, remediation included
-make teardown-dev     # clean up
+git clone https://github.com/kaaval/kaaval.git
+cd kaaval
+make scan-manifests
 ```
 
-No cluster handy? `make scan-manifests` scans the fixture YAML directly — no
-Kubernetes at all.
+The fixture contains deliberately risky permissions. Read the highest-ranked finding, its contextual score, and the suggested remediation. To try an existing image report, use the same environment and a bundled Trivy sample:
+
+```bash
+(cd control-plane && ../.venv/bin/python -m app.cli scan image \
+  --from-trivy tests/fixtures/trivy_report_sample.json --output json)
+```
+
+For a live-cluster trial, install Docker, kind, and kubectl. From the checkout, run `make setup-dev` to create the disposable cluster and load the fixtures. Confirm `kubectl config current-context` shows `kind-kaaval-dev` before running `make scan`. Remove the test cluster with `make teardown-dev`.
 
 ### 2. Scan your own manifests in CI (no server, no database)
 
@@ -108,8 +113,7 @@ Check the control-plane dependencies directly from the CLI, without starting
 the API:
 
 ```bash
-cd control-plane
-python -m app.cli doctor
+(cd control-plane && ../.venv/bin/python -m app.cli doctor)
 ```
 
 The command prints Postgres, CVE feed, and Kubernetes credential status with
@@ -133,6 +137,8 @@ docker compose -f deploy/docker-compose.yml logs control-plane | grep "Admin cre
 ```
 
 Dashboard: http://localhost:3000. API: http://localhost:8000.
+
+The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also needs cluster credentials reachable from the scanning process. For a scheduled scan inside Kubernetes, use the [CronJob deployment guide](docs/ci-integration.md) and its PolicyReport prerequisites.
 
 ## Status
 
