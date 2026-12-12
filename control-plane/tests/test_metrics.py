@@ -164,6 +164,25 @@ def test_failed_scan_does_not_replace_last_completed_scan():
     assert _get(s, "kaaval_last_scan_timestamp_seconds", type="cve", cluster_id=str(a.id)) == t0
 
 
+def test_failed_local_scans_do_not_replace_last_completed_scans():
+    db = _session()
+    later = T0 + datetime.timedelta(hours=1)
+    db.add(models.RBACScanResult(id=uuid.uuid4(), scanned_at=T0, status="completed",
+                                 findings=[_finding("HIGH", 70.0)]))
+    db.add(models.RBACScanResult(id=uuid.uuid4(), scanned_at=later, status="failed", findings=[]))
+    db.add(models.CVEScanResult(id=uuid.uuid4(), scanned_at=T0, status="completed",
+                                findings=[_finding("CRITICAL", 90.0)]))
+    db.add(models.CVEScanResult(id=uuid.uuid4(), scanned_at=later, status="failed", findings=[]))
+    db.commit()
+
+    s = _samples(db)
+    t0 = T0.replace(tzinfo=datetime.timezone.utc).timestamp()
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="HIGH") == 1
+    assert _get(s, "kaaval_findings", type="cve", cluster_id="local", severity="CRITICAL") == 1
+    assert _get(s, "kaaval_last_scan_timestamp_seconds", type="rbac", cluster_id="local") == t0
+    assert _get(s, "kaaval_last_scan_timestamp_seconds", type="cve", cluster_id="local") == t0
+
+
 def test_inactive_cluster_is_not_exported():
     db = _session()
     gone = _cluster(db, "decommissioned", active=False)
