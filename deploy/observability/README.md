@@ -19,7 +19,7 @@
   `kaaval_last_scan_timestamp_seconds` catches scans that start failing; a
   `kaaval_cluster_registered` series with no timestamp catches a cluster
   that has never completed a scan. Neither can fire if `/metrics` is not
-  being scraped, so also alert on `up == 0` for the Kaaval scrape job.
+  being scraped, which `KaavalMetricsDown` (`up == 0`) covers.
 - Labels contain no cluster names, hostnames, CVE IDs or tenant IDs.
 
 **Scope and access.** `/metrics` is an operator-wide view: it is
@@ -28,5 +28,5 @@ tenant's registered clusters plus the tenant-less local CVE/RBAC scans.
 Restrict who can reach it with a NetworkPolicy or at your ingress.
 
 `prometheusrule.yaml` is an example `PrometheusRule` (Prometheus Operator)
-with four alerts: critical findings, high contextual risk, stale scans, and
-registered clusters that have never completed a scan.
+with five alerts: critical findings, high contextual risk, stale scans,
+registered clusters that have never completed a scan, and scrape target down.

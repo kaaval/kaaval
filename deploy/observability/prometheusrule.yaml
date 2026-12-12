@@ -50,4 +50,15 @@ spec:
             severity: warning
           annotations:
             summary: "Kaaval: registered cluster {{ $labels.cluster_id }} has no completed CVE scan"
-            description: "The cluster is registered and active but no scan of it has ever completed (e.g. every scan fails). Pair these rules with a target-down alert on up == 0 for the Kaaval scrape job: if /metrics is not scraped, none of them can fire."
+            description: "The cluster is registered and active but no scan of it has ever completed (e.g. every scan fails). See KaavalMetricsDown for the case where /metrics is not scraped at all."
+
+        # Without scrapes none of the rules above can fire. Set the job
+        # matcher to the job name your ServiceMonitor / scrape config uses.
+        - alert: KaavalMetricsDown
+          expr: up{job=~".*kaaval.*"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kaaval: /metrics scrape target {{ $labels.instance }} is down"
+            description: "Prometheus cannot scrape Kaaval, so finding and staleness alerts are blind."
