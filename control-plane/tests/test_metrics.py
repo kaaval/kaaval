@@ -185,6 +185,58 @@ def test_unexpected_severity_is_counted_as_unknown_and_labels_carry_no_names():
     assert "example:6443" not in body
 
 
+def test_equal_timestamps_count_one_scan_chosen_by_id():
+    db = _session()
+    a = _cluster(db, "cluster-a")
+    # Hex letters keep SQLite from storing the id as a number (see TENANT_ID).
+    low = uuid.UUID("aaaaaaaa-0000-4000-8000-00000000000a")
+    high = uuid.UUID("bbbbbbbb-0000-4000-8000-00000000000b")
+    for scan_id, sev in ((low, "LOW"), (high, "CRITICAL")):
+        db.add(models.K8sCVEScanResult(
+            id=scan_id, cluster_id=a.id, tenant_id=TENANT_ID, scanned_at=T0,
+            findings=[_finding(sev, 50.0)], status="completed",
+        ))
+        db.add(models.RBACScanResult(
+            id=scan_id, scanned_at=T0, status="completed", findings=[_finding(sev, 50.0)],
+        ))
+    db.commit()
+
+    s = _samples(db)
+    for kind, cluster_id in (("cve", str(a.id)), ("rbac", "local")):
+        # One scan, never both, and the same tie-break on both code paths.
+        assert _get(s, "kaaval_findings", type=kind, cluster_id=cluster_id, severity="CRITICAL") == 1
+        assert _get(s, "kaaval_findings", type=kind, cluster_id=cluster_id, severity="LOW") == 0
+
+
+def test_malformed_persisted_findings_do_not_break_the_scrape():
+    db = _session()
+    db.add(models.RBACScanResult(
+        id=uuid.uuid4(), scanned_at=T0, status="completed",
+        findings=[None, "junk", 7, {"severity": "HIGH", "contextual_score": "N/A"},
+                  {"severity": "LOW", "contextual_score": "nan"},
+                  {"severity": "MEDIUM", "contextual_score": 42}],
+    ))
+    db.commit()
+
+    s = _samples(db)
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="HIGH") == 1
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="LOW") == 1
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="MEDIUM") == 1
+    assert _get(s, "kaaval_contextual_score_max", type="rbac", cluster_id="local") == 42.0
+
+
+def test_registered_cluster_with_no_completed_scan_is_still_visible():
+    """So the never-scanned alert can fire: the cluster is listed even though
+    it has no findings or timestamp series."""
+    db = _session()
+    a = _cluster(db, "cluster-a")
+    _cluster_scan(db, a, T0, [], status="failed")
+
+    s = _samples(db)
+    assert _get(s, "kaaval_cluster_registered", cluster_id=str(a.id)) == 1
+    assert _get(s, "kaaval_last_scan_timestamp_seconds", type="cve", cluster_id=str(a.id)) is None
+
+
 def test_metrics_route_returns_prometheus_content_type_and_real_data():
     """End-to-end through the real /metrics route and dependency injection."""
     db = _session(threadsafe=True)

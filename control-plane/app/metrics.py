@@ -17,11 +17,18 @@ cluster's results. Use ``sum without (cluster_id)`` for a fleet-wide view.
 
 A failed scan does not replace the last completed one, so a scan error never
 zeroes the finding counts; alert on ``kaaval_last_scan_timestamp_seconds``
-going stale instead. Labels carry only type, cluster UUID and severity — no
+going stale instead. ``kaaval_cluster_registered`` lists every active
+registered cluster, so a cluster that has never completed a scan can be
+alerted on too. Labels carry only type, cluster UUID and severity — no
 cluster names, hostnames, CVE IDs or tenant IDs.
+
+Scope: this is an operator-wide view. ``CVEScanResult`` and
+``RBACScanResult`` carry no tenant, and registered clusters of every tenant
+are included, so restrict who can reach the endpoint.
 """
 
 import datetime
+import math
 
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Gauge, generate_latest
 from sqlalchemy import func
@@ -46,7 +53,7 @@ def _latest_completed(db: Session, model):
     return (
         db.query(model)
         .filter(model.status == "completed")
-        .order_by(model.scanned_at.desc())
+        .order_by(model.scanned_at.desc(), model.id.desc())
         .first()
     )
 
@@ -74,12 +81,21 @@ def _latest_completed_per_cluster(db: Session) -> list:
         .filter(models.ClusterRegistration.active.is_(True))
         .all()
     )
-    # Two completed scans of one cluster with an identical timestamp: keep one,
-    # deterministically, rather than double-counting.
+    # Two completed scans of one cluster with an identical timestamp: keep one
+    # rather than double-counting, with the same id tie-break as
+    # _latest_completed. (There is no insertion-sequence column to prefer.)
     by_cluster = {}
-    for row in sorted(rows, key=lambda r: str(r.id)):
+    for row in sorted(rows, key=lambda r: str(r.id), reverse=True):
         by_cluster.setdefault(row.cluster_id, row)
     return list(by_cluster.values())
+
+
+def _score(finding: dict):
+    try:
+        score = float(finding.get("contextual_score"))
+    except (TypeError, ValueError):
+        return None
+    return score if math.isfinite(score) else None
 
 
 def collect_metrics(db: Session) -> bytes:
@@ -104,6 +120,17 @@ def collect_metrics(db: Session) -> bytes:
         registry=registry,
     )
 
+    registered_gauge = Gauge(
+        "kaaval_cluster_registered",
+        "1 for every active registered cluster, scanned or not",
+        ["cluster_id"],
+        registry=registry,
+    )
+    for (cluster_id,) in db.query(models.ClusterRegistration.id).filter(
+        models.ClusterRegistration.active.is_(True)
+    ).all():
+        registered_gauge.labels(cluster_id=str(cluster_id)).set(1)
+
     scans = []  # (type, cluster_id label, scan row)
     cve_local = _latest_completed(db, models.CVEScanResult)
     if cve_local is not None:
@@ -115,7 +142,9 @@ def collect_metrics(db: Session) -> bytes:
         scans.append(("rbac", LOCAL_CLUSTER, rbac_local))
 
     for kind, cluster_id, scan in scans:
-        findings = scan.findings or []
+        # JSON columns have no schema: skip anything that is not a finding
+        # object instead of failing the whole scrape.
+        findings = [f for f in (scan.findings or []) if isinstance(f, dict)]
         counts = dict.fromkeys(SEVERITIES, 0)
         for finding in findings:
             severity = str(finding.get("severity") or "UNKNOWN").upper()
@@ -123,8 +152,7 @@ def collect_metrics(db: Session) -> bytes:
         for severity, count in counts.items():
             findings_gauge.labels(type=kind, cluster_id=cluster_id, severity=severity).set(count)
 
-        scores = [float(f["contextual_score"]) for f in findings
-                  if f.get("contextual_score") is not None]
+        scores = [score for score in map(_score, findings) if score is not None]
         score_gauge.labels(type=kind, cluster_id=cluster_id).set(max(scores, default=0.0))
 
         if scan.scanned_at is not None:

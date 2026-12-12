@@ -42,3 +42,12 @@ spec:
           annotations:
             summary: "Kaaval: no completed {{ $labels.type }} scan on cluster {{ $labels.cluster_id }} for 2 days"
             description: "Failed scans do not reset the finding counts, so a stale timestamp is the signal that scans are failing or not running."
+
+        - alert: KaavalClusterNeverScanned
+          expr: kaaval_cluster_registered unless on (cluster_id) kaaval_last_scan_timestamp_seconds{type="cve"}
+          for: 1d
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kaaval: registered cluster {{ $labels.cluster_id }} has no completed CVE scan"
+            description: "The cluster is registered and active but no scan of it has ever completed (e.g. every scan fails). Pair these rules with a target-down alert on up == 0 for the Kaaval scrape job: if /metrics is not scraped, none of them can fire."
