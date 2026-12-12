@@ -10,7 +10,7 @@ quickstart. This directory is the detail:
 | [rbac-rules.md](rbac-rules.md) | Every RBAC rule: triggers, severities, CIS v1.12.0 mappings, suppression logic, expected-finding notes |
 | [api.md](api.md) | REST reference: auth flow, every endpoint, request/response examples |
 | [ci-integration.md](ci-integration.md) | The headless CLI, `kaaval.yaml` risk-context-as-code, exit-code gating, GitHub Actions / GitLab / Jenkins / Argo CD recipes |
-| [trivy-grype-integration.md](trivy-grype-integration.md) | Design (not yet built): ingesting Trivy/Grype reports into the same scoring pipeline |
+| [trivy-grype-integration.md](trivy-grype-integration.md) | CLI and authenticated API for importing native Trivy/Grype JSON, contextual scoring, CI gates, and supported output formats |
 | [design/zero-trust-rbac.md](design/zero-trust-rbac.md) | Design (RFC): identity-centric Zero-Trust RBAC analysis, anchored to NIST SP 800-207A — the Effective Access Graph and beyond |
 | [design/architecture-blueprint.md](design/architecture-blueprint.md) | Design (RFC): Hexagonal core, uv-workspace packages, decoupled Action/Helm repos, contract-first TS types, path-filtered CI — phased & non-breaking |
 | [integration_standard.md](integration_standard.md) | Extension-pack standard (design intent, partially implemented) |

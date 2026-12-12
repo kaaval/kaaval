@@ -18,6 +18,7 @@ Most scanners stop at detection: here's 800 CVEs, here's 50 risky RBAC bindings,
 
 ## What it does today
 
+- **Trivy and Grype report import** — score existing image reports with `scan image --from-trivy report.json` or `--from-grype report.json`. Supports stdin, contextual CI gates, JSON/table/SARIF/JUnit/PolicyReport output, and tenant-scoped API storage. [Import guide](docs/trivy-grype-integration.md).
 - **CVE scanning** — connects to your live cluster (in-cluster or via kubeconfig), fingerprints the control plane version and running add-ons (`ingress-nginx`, `coredns`, `metrics-server`, CSI drivers, etc.), and cross-references what's actually running against the official Kubernetes CVE feed and NVD. No guessing which CVEs apply to you — only the ones that match your real component versions show up.
 - **RBAC misconfiguration scanning** — walks every Role, ClusterRole, and binding in the cluster against 11 rules covering the CIS Kubernetes Benchmark v1.12.0 section 5.1 controls that are inspectable from RBAC state: wildcard permissions, Secrets access, exec/attach grants, escalate/bind/impersonate verbs, `nodes/proxy`, CSR approval, webhook config writes, ServiceAccount token creation, workload/PV creation, and cluster-admin bound to broad identities (`default` SA, `system:authenticated`, `system:masters`). Built-in system roles are filtered out so you see real problems, not platform internals. Full catalog: [docs/rbac-rules.md](docs/rbac-rules.md).
 - **Contextual Risk Score** — the same CVE or RBAC finding ranks differently depending on your answers to four questions: is this production or dev? What data lives here (PII, financial, PHI)? Which compliance frameworks apply (PCI-DSS, HIPAA, SOC2)? Is it internet-facing? The score is never a black box — every finding shows exactly which factors pushed it up or down. Formula and weights: [docs/contextual-risk-score.md](docs/contextual-risk-score.md).
@@ -67,24 +68,30 @@ Key endpoints (full reference: [docs/api.md](docs/api.md)):
 - `GET|POST /cve/feeds` — manage which CVE feeds are active
 - `GET|PUT /cve/context` — read/update your tenant's risk context (environment, data classification, compliance scope, exposure) that drives the Contextual Risk Score
 - `POST /rbac/scan`, `GET /rbac/scan/latest`, `GET /rbac/scan/latest/report.pdf` — scan the cluster's Roles/ClusterRoles/bindings for misconfigurations, fetch or export the result
+- `POST /ingest/trivy`, `POST /ingest/grype`, `GET /ingest/scans/latest` — import an image report and retrieve the current tenant's latest import
 
 Kaaval is fully open source under Apache-2.0 — no open-core split, no feature gates, no license tokens. Everything the project ships runs self-hosted, and it will stay that way: the project is being built toward CNCF vendor-neutrality standards.
 
 ## Quickstart
 
-### 1. See it work in under two minutes (throwaway cluster)
+### 1. Run a first scan locally
 
-You need Docker, [`kind`](https://kind.sigs.k8s.io/), `kubectl`, and Python 3.14:
+With Git, Make, and Python 3.14 available as `python3`, scan the bundled RBAC manifests. The first run installs the control-plane dependencies into `.venv`. This path needs no cluster, database, or cloud credentials.
 
 ```bash
-git clone https://github.com/kaaval/kaaval && cd kaaval
-make setup-dev        # kind cluster preloaded with deliberately-vulnerable RBAC
-make scan             # findings ranked by contextual risk, remediation included
-make teardown-dev     # clean up
+git clone https://github.com/kaaval/kaaval.git
+cd kaaval
+make scan-manifests
 ```
 
-No cluster handy? `make scan-manifests` scans the fixture YAML directly — no
-Kubernetes at all.
+The fixture contains deliberately risky permissions. Read the highest-ranked finding, its contextual score, and the suggested remediation. To try an existing image report, use the same environment and a bundled Trivy sample:
+
+```bash
+(cd control-plane && ../.venv/bin/python -m app.cli scan image \
+  --from-trivy tests/fixtures/trivy_report_sample.json --output json)
+```
+
+For a live-cluster trial, install Docker, kind, and kubectl. From the checkout, run `make setup-dev` to create the disposable cluster and load the fixtures. Confirm `kubectl config current-context` shows `kind-kaaval-dev` before running `make scan`. Remove the test cluster with `make teardown-dev`.
 
 ### 2. Scan your own manifests in CI (no server, no database)
 
@@ -106,8 +113,7 @@ Check the control-plane dependencies directly from the CLI, without starting
 the API:
 
 ```bash
-cd control-plane
-python -m app.cli doctor
+(cd control-plane && ../.venv/bin/python -m app.cli doctor)
 ```
 
 The command prints Postgres, CVE feed, and Kubernetes credential status with
@@ -132,6 +138,8 @@ docker compose -f deploy/docker-compose.yml logs control-plane | grep "Admin cre
 
 Dashboard: http://localhost:3000. API: http://localhost:8000.
 
+The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also needs cluster credentials reachable from the scanning process. For a scheduled scan inside Kubernetes, use the [CronJob deployment guide](docs/ci-integration.md) and its PolicyReport prerequisites.
+
 ## Status
 
 | Component | State |
@@ -139,7 +147,7 @@ Dashboard: http://localhost:3000. API: http://localhost:8000.
 | `control-plane/` — CVE + RBAC scanning, contextual scoring, remediation, PDF, CLI | ✅ shipped, tested, in the published image |
 | `dashboard/` — Next.js UI | ✅ shipped |
 | `policies/kyverno/` — admission-time counterparts | ✅ shipped |
-| `deploy/helm/` | 🚧 planned ([#8](https://github.com/kaaval/kaaval/issues/8)) |
+| `deploy/helm/` | 🚧 chart skeleton and lint CI exist; deployment templates pending ([#8](https://github.com/kaaval/kaaval/issues/8)) |
 | `agent/`, `cloud-scanner/` — Go engine | 📐 reserved skeletons, not functional (see their READMEs) |
 | `plugins/` — integration descriptors | 📐 reserved, no runtime |
 
