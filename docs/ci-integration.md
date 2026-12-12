@@ -245,10 +245,10 @@ policy-reporter installed, Kaaval findings appear in its UI and API under
 `source: Kaaval`, side by side with Kyverno and Falco results, and can fan out
 to its notification targets (Slack, Teams, webhooks).
 
-Planned next (see the roadmap): Prometheus metrics, and a Helm chart for
-one-line install. SARIF (`--output sarif`), JUnit XML (`--output junit`), and
-the RBAC scan-diff endpoint (`GET /rbac/scan/diff`, for alerting on *new*
-findings only) have since shipped.
+Planned next (see the roadmap): a Helm chart for one-line install. SARIF
+(`--output sarif`), JUnit XML (`--output junit`), the RBAC scan-diff endpoint
+(`GET /rbac/scan/diff`, for alerting on *new* findings only) and Prometheus
+metrics (`GET /metrics`, see `deploy/observability/`) have since shipped.
 
 ## GitHub Actions — SARIF upload to Security tab
 

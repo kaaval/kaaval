@@ -1,0 +1,44 @@
+# Example alert rules for Kaaval's /metrics endpoint (#3).
+# Requires the Prometheus Operator (PrometheusRule CRD). Adjust the
+# namespace, labels and thresholds to your setup; the score threshold uses
+# the same scale as `kaaval scan --fail-on-score`.
+#
+# Series are per cluster: cluster_id="local" is the control plane's own
+# cluster, any other value is a registered cluster's UUID. Each series
+# reflects that cluster's latest *completed* scan only.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kaaval-findings
+  labels:
+    release: prometheus   # match your Prometheus ruleSelector
+spec:
+  groups:
+    - name: kaaval.findings
+      rules:
+        - alert: KaavalCriticalFindings
+          expr: kaaval_findings{severity="CRITICAL"} > 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kaaval: {{ $value }} critical {{ $labels.type }} finding(s) on cluster {{ $labels.cluster_id }}"
+            description: "The latest completed {{ $labels.type }} scan reports critical findings. Check the Kaaval dashboard for details and remediation."
+
+        - alert: KaavalHighContextualRisk
+          expr: kaaval_contextual_score_max >= 20
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kaaval: contextual risk {{ $value }} on cluster {{ $labels.cluster_id }} ({{ $labels.type }})"
+            description: "A finding in the latest {{ $labels.type }} scan scores at or above the gating threshold."
+
+        - alert: KaavalScanStale
+          expr: time() - kaaval_last_scan_timestamp_seconds > 2 * 86400
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Kaaval: no completed {{ $labels.type }} scan on cluster {{ $labels.cluster_id }} for 2 days"
+            description: "Failed scans do not reset the finding counts, so a stale timestamp is the signal that scans are failing or not running."

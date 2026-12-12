@@ -1,18 +1,18 @@
 """
-Real test of the /metrics collector, against an in-memory SQLite DB rather
-than the Postgres instance test_smoke.py needs — no Docker required.
+Tests for the /metrics collector (#3), against in-memory SQLite — no Docker.
 
-Covers both layers Codex's independent review flagged as untested:
-collect_metrics() directly, AND the real /metrics HTTP route end-to-end
-(status code, content-type, dependency injection through database.get_db).
+The core requirement: metrics reflect only the *latest persisted* CVE and RBAC
+scans, chosen per cluster, so one cluster's new scan never hides another's.
 """
 
+import datetime
 import os
 import uuid
 
 os.environ.setdefault("KAAVAL_ADMIN_PASSWORD", "test-admin-password")
 
 from fastapi.testclient import TestClient
+from prometheus_client.parser import text_string_to_metric_families
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -20,20 +20,16 @@ from sqlalchemy.pool import StaticPool
 from app import database, models
 from app.metrics import CONTENT_TYPE_LATEST, collect_metrics
 
-TENANT_ID = uuid.UUID("00000000-0000-0000-0000-000000000000")
+# Not all-zero: SQLite gives a "UUID" column numeric affinity and would store
+# the all-zero hex string as the integer 0, breaking reloads.
+TENANT_ID = uuid.UUID("7e3a5b1c-9d2f-4e6a-8b0c-a1b2c3d4e5f6")
+T0 = datetime.datetime(2026, 12, 1, 10, 0, 0)
 
 
 def _session(threadsafe: bool = False):
-    # threadsafe=True: needed by the real /metrics route test — FastAPI runs
-    # sync route handlers in a threadpool. Two real, separate SQLite gotchas
-    # confirmed by actually hitting them, not assumed upfront:
-    #   1. check_same_thread=False — SQLite connections are thread-affine by
-    #      default (hit a real sqlite3.ProgrammingError without this).
-    #   2. poolclass=StaticPool — sqlite:///:memory: gives each new physical
-    #      connection its own separate, empty database by default; without
-    #      forcing a single shared connection, the threadpool-executed
-    #      request hit a blank DB with no tables (hit a real "no such table"
-    #      error without this).
+    # threadsafe=True is needed by the HTTP route test: FastAPI runs sync
+    # handlers in a threadpool, so SQLite needs check_same_thread=False and a
+    # StaticPool (otherwise each connection gets its own empty :memory: DB).
     if threadsafe:
         engine = create_engine(
             "sqlite:///:memory:",
@@ -43,96 +39,168 @@ def _session(threadsafe: bool = False):
     else:
         engine = create_engine("sqlite:///:memory:")
     models.Base.metadata.create_all(bind=engine)
-    return sessionmaker(bind=engine)()
-
-
-def test_metrics_is_valid_prometheus_exposition_format():
-    db = _session()
-    body = collect_metrics(db).decode()
-    # No data yet, but the exposition format itself must still be well-formed:
-    # every non-comment line is "metric_name{labels} value".
-    for line in body.splitlines():
-        if not line or line.startswith("#"):
-            continue
-        assert " " in line, f"malformed exposition line: {line!r}"
-
-
-def test_scan_status_appears_as_a_kaaval_specific_metric():
-    db = _session()
+    db = sessionmaker(bind=engine)()
     db.add(models.Tenant(id=TENANT_ID, name="Default"))
     db.commit()
-    db.add(models.Scan(id=uuid.uuid4(), tenant_id=TENANT_ID, status="COMPLETED"))
-    db.add(models.Scan(id=uuid.uuid4(), tenant_id=TENANT_ID, status="COMPLETED"))
-    db.add(models.Scan(id=uuid.uuid4(), tenant_id=TENANT_ID, status="FAILED"))
+    return db
+
+
+def _finding(severity, score):
+    return {"severity": severity, "contextual_score": score, "title": f"{severity} finding"}
+
+
+def _cluster(db, name, active=True):
+    cluster = models.ClusterRegistration(
+        id=uuid.uuid4(), tenant_id=TENANT_ID, name=name,
+        api_server_url=f"https://{name}.example:6443", bearer_token="x", active=active,
+    )
+    db.add(cluster)
+    db.commit()
+    return cluster
+
+
+def _cluster_scan(db, cluster, scanned_at, findings, status="completed"):
+    db.add(models.K8sCVEScanResult(
+        id=uuid.uuid4(), cluster_id=cluster.id, tenant_id=TENANT_ID,
+        scanned_at=scanned_at, findings=findings, status=status,
+        affected_count=len(findings),
+    ))
     db.commit()
 
-    body = collect_metrics(db).decode()
-    assert 'kaaval_scans_total{status="COMPLETED"} 2.0' in body
-    assert 'kaaval_scans_total{status="FAILED"} 1.0' in body
+
+def _samples(db):
+    """Parse the exposition output into {(name, frozenset(labels)): value}."""
+    out = {}
+    for family in text_string_to_metric_families(collect_metrics(db).decode()):
+        for sample in family.samples:
+            out[(sample.name, frozenset(sample.labels.items()))] = sample.value
+    return out
 
 
-def test_vulnerability_severity_appears_as_a_kaaval_specific_metric():
+def _get(samples, name, **labels):
+    return samples.get((name, frozenset(labels.items())))
+
+
+def test_empty_database_renders_valid_exposition_with_no_series():
+    samples = _samples(_session())
+    assert samples == {}
+
+
+def test_only_the_latest_rbac_scan_contributes():
     db = _session()
-    db.add(models.Vulnerability(
-        id="CVE-2026-0001", source="NVD", severity="CRITICAL",
+    db.add(models.RBACScanResult(
+        id=uuid.uuid4(), scanned_at=T0, status="completed",
+        findings=[_finding("HIGH", 80.0), _finding("HIGH", 70.0), _finding("MEDIUM", 40.0)],
+    ))
+    db.add(models.RBACScanResult(
+        id=uuid.uuid4(), scanned_at=T0 + datetime.timedelta(hours=1), status="completed",
+        findings=[_finding("MEDIUM", 30.0)],
     ))
     db.commit()
 
-    body = collect_metrics(db).decode()
-    assert 'kaaval_vulnerabilities_total{severity="CRITICAL"} 1.0' in body
+    s = _samples(db)
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="HIGH") == 0
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="MEDIUM") == 1
+    assert _get(s, "kaaval_contextual_score_max", type="rbac", cluster_id="local") == 30.0
+    expected_ts = (T0 + datetime.timedelta(hours=1)).replace(tzinfo=datetime.timezone.utc).timestamp()
+    assert _get(s, "kaaval_last_scan_timestamp_seconds", type="rbac", cluster_id="local") == expected_ts
 
 
-def test_asset_vulnerability_and_integration_finding_metrics():
+def test_only_the_latest_local_cve_scan_contributes():
     db = _session()
-    db.add(models.Tenant(id=TENANT_ID, name="Default"))
-    db.commit()
-    db.add(models.Vulnerability(id="CVE-2026-0002", source="OSV", severity="HIGH"))
-    db.commit()
-    db.add(models.AssetVulnerability(
-        id=uuid.uuid4(), vulnerability_id="CVE-2026-0002", asset_id="asset-1",
-        asset_type="host", scan_id=uuid.uuid4(), status="Active",
+    db.add(models.CVEScanResult(
+        id=uuid.uuid4(), scanned_at=T0, status="completed",
+        findings=[_finding("CRITICAL", 95.0)],
     ))
-    db.commit()
-    integration_id = uuid.uuid4()
-    db.add(models.IntegrationConfig(
-        id=integration_id, tenant_id=TENANT_ID, plugin_id="wazuh", name="wazuh-prod",
-    ))
-    db.commit()
-    db.add(models.IntegrationFinding(
-        id=uuid.uuid4(), tenant_id=TENANT_ID, integration_id=integration_id,
-        source_tool="wazuh", finding_type="alert", severity="HIGH",
-        title="Test finding", status="open",
+    db.add(models.CVEScanResult(
+        id=uuid.uuid4(), scanned_at=T0 + datetime.timedelta(days=1), status="completed",
+        findings=[_finding("LOW", 10.0), _finding("LOW", 12.5)],
     ))
     db.commit()
 
+    s = _samples(db)
+    assert _get(s, "kaaval_findings", type="cve", cluster_id="local", severity="CRITICAL") == 0
+    assert _get(s, "kaaval_findings", type="cve", cluster_id="local", severity="LOW") == 2
+    assert _get(s, "kaaval_contextual_score_max", type="cve", cluster_id="local") == 12.5
+
+
+def test_two_clusters_new_scan_replaces_only_its_own_cluster():
+    """Maintainer's case: two scans in cluster A, one scan in cluster B.
+    A's older findings must disappear; B's latest findings must stay visible."""
+    db = _session()
+    a = _cluster(db, "cluster-a")
+    b = _cluster(db, "cluster-b")
+    _cluster_scan(db, a, T0, [_finding("CRITICAL", 99.0), _finding("HIGH", 75.0)])
+    _cluster_scan(db, b, T0 + datetime.timedelta(minutes=30), [_finding("HIGH", 60.0)])
+    _cluster_scan(db, a, T0 + datetime.timedelta(hours=1), [_finding("LOW", 15.0)])
+
+    s = _samples(db)
+    a_id, b_id = str(a.id), str(b.id)
+    # Cluster A: only its second scan counts.
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=a_id, severity="CRITICAL") == 0
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=a_id, severity="HIGH") == 0
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=a_id, severity="LOW") == 1
+    assert _get(s, "kaaval_contextual_score_max", type="cve", cluster_id=a_id) == 15.0
+    # Cluster B: untouched by A's newer scan.
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=b_id, severity="HIGH") == 1
+    assert _get(s, "kaaval_contextual_score_max", type="cve", cluster_id=b_id) == 60.0
+    b_ts = (T0 + datetime.timedelta(minutes=30)).replace(tzinfo=datetime.timezone.utc).timestamp()
+    assert _get(s, "kaaval_last_scan_timestamp_seconds", type="cve", cluster_id=b_id) == b_ts
+    # Fleet-wide sum is the sum of each cluster's latest scan, nothing older.
+    fleet_high = sum(v for (name, labels), v in s.items()
+                     if name == "kaaval_findings" and ("severity", "HIGH") in labels)
+    assert fleet_high == 1
+
+
+def test_failed_scan_does_not_replace_last_completed_scan():
+    db = _session()
+    a = _cluster(db, "cluster-a")
+    _cluster_scan(db, a, T0, [_finding("HIGH", 70.0)])
+    _cluster_scan(db, a, T0 + datetime.timedelta(hours=1), [], status="failed")
+
+    s = _samples(db)
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=str(a.id), severity="HIGH") == 1
+    t0 = T0.replace(tzinfo=datetime.timezone.utc).timestamp()
+    assert _get(s, "kaaval_last_scan_timestamp_seconds", type="cve", cluster_id=str(a.id)) == t0
+
+
+def test_inactive_cluster_is_not_exported():
+    db = _session()
+    gone = _cluster(db, "decommissioned", active=False)
+    _cluster_scan(db, gone, T0, [_finding("CRITICAL", 99.0)])
+
+    s = _samples(db)
+    assert not any(("cluster_id", str(gone.id)) in labels for _, labels in s)
+
+
+def test_unexpected_severity_is_counted_as_unknown_and_labels_carry_no_names():
+    db = _session()
+    a = _cluster(db, "prod-payments")
+    _cluster_scan(db, a, T0, [_finding("weird", 5.0), {"title": "no severity"}])
+
+    s = _samples(db)
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=str(a.id), severity="UNKNOWN") == 2
     body = collect_metrics(db).decode()
-    assert 'kaaval_asset_vulnerabilities_total{status="Active"} 1.0' in body
-    assert 'kaaval_integration_findings_total{severity="HIGH",status="open"} 1.0' in body
+    assert "prod-payments" not in body
+    assert "example:6443" not in body
 
 
 def test_metrics_route_returns_prometheus_content_type_and_real_data():
-    """End-to-end: the real /metrics HTTP route, not just the collector function —
-    the exact gap flagged by independent review."""
+    """End-to-end through the real /metrics route and dependency injection."""
     db = _session(threadsafe=True)
-    db.add(models.Endpoint(
-        id=uuid.uuid4(), tenant_id=TENANT_ID, hostname="host-1", status="ONLINE",
+    db.add(models.RBACScanResult(
+        id=uuid.uuid4(), scanned_at=T0, status="completed", findings=[_finding("HIGH", 55.0)],
     ))
     db.commit()
 
     def override_get_db():
-        try:
-            yield db
-        finally:
-            pass
+        yield db
 
     from app.main import app
     app.dependency_overrides[database.get_db] = override_get_db
     try:
-        # Plain TestClient(app), not `with TestClient(app) as client:` — the
-        # context-manager form fires the app's startup event, which connects
-        # to real Postgres directly (bypassing dependency_overrides, which
-        # only patches Depends()-injected params). This route needs none of
-        # that startup work, so skip it rather than fight it.
+        # Plain TestClient(app): the context-manager form fires the startup
+        # event, which connects to real Postgres outside dependency_overrides.
         client = TestClient(app)
         resp = client.get("/metrics")
     finally:
@@ -140,4 +208,4 @@ def test_metrics_route_returns_prometheus_content_type_and_real_data():
 
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith(CONTENT_TYPE_LATEST.split(";")[0])
-    assert 'kaaval_endpoints_total{status="ONLINE"} 1.0' in resp.text
+    assert 'kaaval_findings{cluster_id="local",severity="HIGH",type="rbac"} 1.0' in resp.text

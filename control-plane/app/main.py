@@ -234,7 +234,7 @@ def health(deep: bool = False):
 
 @app.get("/metrics")
 def metrics(db: Session = Depends(database.get_db)):
-    """Prometheus exposition format — scan, vulnerability, RBAC, and endpoint counts."""
+    """Prometheus exposition format — findings from the latest CVE and RBAC scans."""
     return Response(content=collect_metrics(db), media_type=CONTENT_TYPE_LATEST)
 
 
