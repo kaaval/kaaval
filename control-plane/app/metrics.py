@@ -96,7 +96,7 @@ def _score(finding: dict):
         return None
     try:
         score = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # e.g. a 400-digit integer
         return None
     return score if math.isfinite(score) else None
 

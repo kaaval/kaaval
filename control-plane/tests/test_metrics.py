@@ -233,14 +233,16 @@ def test_malformed_persisted_findings_do_not_break_the_scrape():
         id=uuid.uuid4(), scanned_at=T0, status="completed",
         findings=[None, "junk", 7, {"severity": "HIGH", "contextual_score": "N/A"},
                   {"severity": "LOW", "contextual_score": "nan"},
-                  {"severity": "MEDIUM", "contextual_score": 42}],
+                  {"severity": "MEDIUM", "contextual_score": 42},
+                  {"severity": "LOW", "contextual_score": 10 ** 400}],
     ))
     db.commit()
 
     s = _samples(db)
     assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="HIGH") == 1
-    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="LOW") == 1
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="LOW") == 2
     assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="MEDIUM") == 1
+    # Non-numeric, NaN and too-large-for-float scores are ignored, not fatal.
     assert _get(s, "kaaval_contextual_score_max", type="rbac", cluster_id="local") == 42.0
 
 
