@@ -244,6 +244,24 @@ def test_malformed_persisted_findings_do_not_break_the_scrape():
     assert _get(s, "kaaval_contextual_score_max", type="rbac", cluster_id="local") == 42.0
 
 
+def test_non_list_findings_and_boolean_scores_do_not_break_or_skew_the_scrape():
+    db = _session()
+    a = _cluster(db, "cluster-a")
+    _cluster_scan(db, a, T0, [_finding("HIGH", 30.0)])
+    db.add(models.RBACScanResult(id=uuid.uuid4(), scanned_at=T0, status="completed", findings=7))
+    db.add(models.CVEScanResult(id=uuid.uuid4(), scanned_at=T0, status="completed",
+                                findings=[{"severity": "HIGH", "contextual_score": True}]))
+    db.commit()
+
+    s = _samples(db)
+    # A corrupt scalar findings column counts as no findings; other series survive.
+    assert _get(s, "kaaval_findings", type="rbac", cluster_id="local", severity="HIGH") == 0
+    assert _get(s, "kaaval_findings", type="cve", cluster_id=str(a.id), severity="HIGH") == 1
+    # A JSON boolean is not a score.
+    assert _get(s, "kaaval_findings", type="cve", cluster_id="local", severity="HIGH") == 1
+    assert _get(s, "kaaval_contextual_score_max", type="cve", cluster_id="local") == 0.0
+
+
 def test_registered_cluster_with_no_completed_scan_is_still_visible():
     """So the never-scanned alert can fire: the cluster is listed even though
     it has no findings or timestamp series."""

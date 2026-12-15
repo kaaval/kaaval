@@ -91,8 +91,11 @@ def _latest_completed_per_cluster(db: Session) -> list:
 
 
 def _score(finding: dict):
+    value = finding.get("contextual_score")
+    if isinstance(value, bool):  # JSON true/false is not a score
+        return None
     try:
-        score = float(finding.get("contextual_score"))
+        score = float(value)
     except (TypeError, ValueError):
         return None
     return score if math.isfinite(score) else None
@@ -144,7 +147,8 @@ def collect_metrics(db: Session) -> bytes:
     for kind, cluster_id, scan in scans:
         # JSON columns have no schema: skip anything that is not a finding
         # object instead of failing the whole scrape.
-        findings = [f for f in (scan.findings or []) if isinstance(f, dict)]
+        raw = scan.findings if isinstance(scan.findings, list) else []
+        findings = [f for f in raw if isinstance(f, dict)]
         counts = dict.fromkeys(SEVERITIES, 0)
         for finding in findings:
             severity = str(finding.get("severity") or "UNKNOWN").upper()
