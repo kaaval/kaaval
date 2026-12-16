@@ -5,11 +5,20 @@ finding is only useful once it's tied to *your* environment and comes with a
 concrete next step. Contributions that push in that direction — better
 detection, better context, better remediation — are very welcome.
 
-New to the project? The fastest way in is a **rule request** or a **new
-detection rule** (see below) — they're self-contained and the testbed lets
-you verify them in seconds.
+## Choose a first contribution
 
-## Get a vulnerable cluster running in under two minutes
+A first contribution can be a test report, a worked example, or a code change. Pick a path that matches what you already use:
+
+| If you use | First step | What to share |
+|---|---|---|
+| Docker | Try the sample in the [README quickstart](README.md#quickstart) on a fresh checkout. | If a step fails, [report it](https://github.com/kaaval/kaaval/issues/new?template=bug_report.yml) with your OS, command, expected result, and a short excerpt from the sample run. |
+| Trivy or Grype and REST APIs | Try the two-import sequence described in [#194](https://github.com/kaaval/kaaval/issues/194) against a disposable local API. | A tested docs example showing how the source filter changes which report comes back, including the empty-result case. |
+| GitLab CI | Pick up the Trivy artifact example in [#188](https://github.com/kaaval/kaaval/issues/188). | An example pipeline and results from a passing and a failing gate, with JUnit retained for both. |
+| Jenkins | Try the Grype-to-JUnit pipeline in [#190](https://github.com/kaaval/kaaval/issues/190). | A Jenkinsfile that publishes the report after a gate failure and distinguishes invalid input. |
+
+Before starting an issue, check its assignee and linked PRs. Leave a comment naming the example you plan to test so others can coordinate. Use the [bundled sample reports](control-plane/tests/fixtures) when sharing output. For more choices, browse the [open good first issues](https://github.com/kaaval/kaaval/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
+## Run a disposable test cluster
 
 You need Docker, [`kind`](https://kind.sigs.k8s.io/), `kubectl`, and Python
 3.14. Then:
