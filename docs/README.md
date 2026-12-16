@@ -1,7 +1,6 @@
 # Kaaval documentation
 
-Start with the [project README](../README.md) for what Kaaval is and the
-quickstart. This directory is the detail:
+Start with [Getting started](getting-started.md) to run a sample scan and interpret its result. The [project README](../README.md) covers capabilities and deployment status.
 
 | Doc | What it covers |
 |---|---|
