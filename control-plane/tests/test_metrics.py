@@ -381,6 +381,7 @@ def test_metrics_rejects_incorrect_credentials(scrape, monkeypatch, authorizatio
     (METRICS_TOKEN, "Bearer"),
     (METRICS_TOKEN, "bearer"),               # the auth scheme is case-insensitive
     (METRICS_TOKEN + "\n", "Bearer"),       # secret mounted from a file with a trailing newline
+    (METRICS_TOKEN, "Bearer "),              # RFC 6750 allows one or more spaces after the scheme
 ])
 def test_authenticated_scrape_returns_prometheus_content_type_and_real_data(scrape, monkeypatch, configured, scheme):
     get, reached = scrape
@@ -391,4 +392,16 @@ def test_authenticated_scrape_returns_prometheus_content_type_and_real_data(scra
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith(CONTENT_TYPE_LATEST.split(";")[0])
     assert 'kaaval_findings{cluster_id="local",severity="HIGH",type="rbac"} 1.0' in resp.text
+    assert reached == {"db": 1, "collect": 1}
+
+
+def test_non_ascii_token_matches_the_utf8_bytes_a_client_sends(scrape, monkeypatch):
+    """Prometheus sends the token file's bytes as-is, so a non-ASCII token
+    arrives as UTF-8. Header values reach the app decoded as latin-1; the gate
+    must compare the bytes that were actually sent."""
+    get, reached = scrape
+    token = "metrics-tok\u00e9n-" + "t" * 40
+    monkeypatch.setenv("KAAVAL_METRICS_TOKEN", token)
+
+    assert get(b"Bearer " + token.encode("utf-8")).status_code == 200
     assert reached == {"db": 1, "collect": 1}

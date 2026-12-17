@@ -208,10 +208,12 @@ def require_metrics_token(
     if expected is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     presented = credentials.credentials if credentials is not None else ""
-    # Constant-time comparison of the raw bytes, so response timing does not
-    # reveal how much of a guessed token was right.
+    # Constant-time comparison of bytes, so response timing does not reveal
+    # how much of a guessed token was right. Header values arrive decoded as
+    # latin-1, so encoding back gives the exact bytes the client sent; a client
+    # such as Prometheus sends a configured token as UTF-8.
     if not presented or not secrets.compare_digest(
-        presented.encode("utf-8", "surrogateescape"),
+        presented.encode("latin-1"),
         expected.encode("utf-8", "surrogateescape"),
     ):
         raise HTTPException(
