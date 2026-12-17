@@ -22,10 +22,68 @@
   being scraped, which `KaavalMetricsDown` (`up == 0`) covers.
 - Labels contain no cluster names, hostnames, CVE IDs or tenant IDs.
 
-**Scope and access.** `/metrics` is an operator-wide view: it is
-unauthenticated (like most Prometheus scrape targets) and covers every
-tenant's registered clusters plus the tenant-less local CVE/RBAC scans.
-Restrict who can reach it with a NetworkPolicy or at your ingress.
+**Access.** `/metrics` is an operator-wide view: it covers every tenant's
+registered clusters plus the tenant-less local CVE/RBAC scans. It is
+protected by a dedicated bearer token for Prometheus and is **off by
+default**:
+
+| `KAAVAL_METRICS_TOKEN` on the control plane | `GET /metrics` |
+|---|---|
+| unset or blank | `404`: the endpoint is disabled |
+| set; `Authorization: Bearer <token>` missing or wrong | `401`: nothing is read from the database |
+| set; correct token | `200`: the metrics |
+
+Surrounding whitespace in the configured value is ignored, so a token stored
+with a trailing newline still matches. A disabled endpoint or a rejected
+token both show up as `up == 0`, so `KaavalMetricsDown` catches a
+misconfigured scrape.
+
+Create one Secret and give it to both sides:
+
+```bash
+kubectl -n kaaval create secret generic kaaval-metrics-token \
+  --from-literal=token="$(openssl rand -hex 32)"
+```
+
+Control plane (container env):
+
+```yaml
+env:
+  - name: KAAVAL_METRICS_TOKEN
+    valueFrom:
+      secretKeyRef: { name: kaaval-metrics-token, key: token }
+```
+
+Prometheus, with the same Secret mounted as a file in its pod (with the
+Prometheus Operator, list it under `spec.secrets` of the `Prometheus`
+resource and it is mounted at `/etc/prometheus/secrets/kaaval-metrics-token/`):
+
+```yaml
+scrape_configs:
+  - job_name: kaaval
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/kaaval-metrics-token/token
+    static_configs:
+      - targets: ["kaaval-control-plane.kaaval.svc:8000"]
+```
+
+With a `ServiceMonitor` instead, reference the Secret from the endpoint
+(it must live in the ServiceMonitor's namespace):
+
+```yaml
+endpoints:
+  - port: http
+    path: /metrics
+    authorization:
+      type: Bearer
+      credentials: { name: kaaval-metrics-token, key: token }
+```
+
+Adjust the namespace, service name and port to your install. With
+`deploy/docker-compose.yml`, set `KAAVAL_METRICS_TOKEN` in the environment
+before `docker compose up`.
 
 `prometheusrule.yaml` is an example `PrometheusRule` (Prometheus Operator)
 with five alerts: critical findings, high contextual risk, stale scans,

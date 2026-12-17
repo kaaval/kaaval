@@ -24,19 +24,26 @@ cluster names, hostnames, CVE IDs or tenant IDs.
 
 Scope: this is an operator-wide view. ``CVEScanResult`` and
 ``RBACScanResult`` carry no tenant, and registered clusters of every tenant
-are included, so restrict who can reach the endpoint.
+are included, so the route is protected by ``require_metrics_token``: a
+dedicated bearer token for Prometheus (``KAAVAL_METRICS_TOKEN``). Without a
+configured token the endpoint is disabled.
 """
 
 import datetime
 import math
+import os
+import secrets
+from typing import Optional
 
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Gauge, generate_latest
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import models
 
-__all__ = ["CONTENT_TYPE_LATEST", "collect_metrics"]
+__all__ = ["CONTENT_TYPE_LATEST", "collect_metrics", "require_metrics_token"]
 
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
 LOCAL_CLUSTER = "local"
@@ -165,3 +172,50 @@ def collect_metrics(db: Session) -> bytes:
             )
 
     return generate_latest(registry)
+
+
+# ── Scrape authentication ──────────────────────────────────────────────────────
+
+METRICS_TOKEN_ENV = "KAAVAL_METRICS_TOKEN"
+
+_metrics_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="MetricsToken",
+    description=f"Dedicated Prometheus scrape token ({METRICS_TOKEN_ENV}).",
+)
+
+
+def _configured_metrics_token() -> Optional[str]:
+    """The scrape token, or None when /metrics is disabled.
+
+    Read per request, like KAAVAL_MAX_REQUEST_BODY_MB. Surrounding whitespace
+    is ignored, so a token mounted from a Secret file that ends in a newline
+    still works, and a blank value counts as unset.
+    """
+    token = os.environ.get(METRICS_TOKEN_ENV, "").strip()
+    return token or None
+
+
+def require_metrics_token(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_metrics_bearer),
+) -> None:
+    """Gate for GET /metrics. Runs before the route opens a database session.
+
+    * No token configured: 404, exactly as if the route did not exist.
+    * Missing, malformed or wrong ``Authorization: Bearer`` credentials: 401.
+    """
+    expected = _configured_metrics_token()
+    if expected is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    presented = credentials.credentials if credentials is not None else ""
+    # Constant-time comparison of the raw bytes, so response timing does not
+    # reveal how much of a guessed token was right.
+    if not presented or not secrets.compare_digest(
+        presented.encode("utf-8", "surrogateescape"),
+        expected.encode("utf-8", "surrogateescape"),
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )

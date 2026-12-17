@@ -9,6 +9,8 @@ import datetime
 import os
 import uuid
 
+import pytest
+
 os.environ.setdefault("KAAVAL_ADMIN_PASSWORD", "test-admin-password")
 
 from fastapi.testclient import TestClient
@@ -276,27 +278,117 @@ def test_registered_cluster_with_no_completed_scan_is_still_visible():
     assert _get(s, "kaaval_last_scan_timestamp_seconds", type="cve", cluster_id=str(a.id)) is None
 
 
-def test_metrics_route_returns_prometheus_content_type_and_real_data():
-    """End-to-end through the real /metrics route and dependency injection."""
+# ── HTTP route and scrape authentication ───────────────────────────────────────
+#
+# /metrics is an operator-wide view across tenants, so it needs a dedicated
+# bearer token: no KAAVAL_METRICS_TOKEN means the endpoint is disabled, and a
+# missing or wrong token is rejected before the database or the collector is
+# touched.
+
+METRICS_TOKEN = "metrics-test-token-" + "t" * 40
+
+
+@pytest.fixture
+def scrape(monkeypatch):
+    """The real /metrics route over a seeded DB. Counts how often the DB
+    session and the collector are reached, so a rejected request can be shown
+    to have read nothing."""
+    import app.main as main
+
     db = _session(threadsafe=True)
     db.add(models.RBACScanResult(
         id=uuid.uuid4(), scanned_at=T0, status="completed", findings=[_finding("HIGH", 55.0)],
     ))
     db.commit()
+    reached = {"db": 0, "collect": 0}
 
     def override_get_db():
+        reached["db"] += 1
         yield db
 
-    from app.main import app
-    app.dependency_overrides[database.get_db] = override_get_db
+    real_collect = main.collect_metrics
+
+    def counting_collect(session):
+        reached["collect"] += 1
+        return real_collect(session)
+
+    monkeypatch.delenv("KAAVAL_METRICS_TOKEN", raising=False)
+    monkeypatch.setattr(main, "collect_metrics", counting_collect)
+    main.app.dependency_overrides[database.get_db] = override_get_db
+    # Plain TestClient(app): the context-manager form fires the startup
+    # event, which connects to real Postgres outside dependency_overrides.
+    client = TestClient(main.app)
+
+    def get(authorization=None):
+        headers = {} if authorization is None else {"Authorization": authorization}
+        return client.get("/metrics", headers=headers)
+
     try:
-        # Plain TestClient(app): the context-manager form fires the startup
-        # event, which connects to real Postgres outside dependency_overrides.
-        client = TestClient(app)
-        resp = client.get("/metrics")
+        yield get, reached
     finally:
-        app.dependency_overrides.clear()
+        main.app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("configured", [None, "", "  \n"])
+def test_metrics_endpoint_is_disabled_without_a_configured_token(scrape, monkeypatch, configured):
+    get, reached = scrape
+    if configured is not None:
+        monkeypatch.setenv("KAAVAL_METRICS_TOKEN", configured)
+
+    for authorization in (None, f"Bearer {METRICS_TOKEN}", "Bearer "):
+        resp = get(authorization)
+        assert resp.status_code == 404
+        assert "kaaval_" not in resp.text
+
+    assert reached == {"db": 0, "collect": 0}
+
+
+def test_metrics_rejects_a_request_without_credentials(scrape, monkeypatch):
+    get, reached = scrape
+    monkeypatch.setenv("KAAVAL_METRICS_TOKEN", METRICS_TOKEN)
+
+    resp = get()
+
+    assert resp.status_code == 401
+    assert resp.headers["www-authenticate"] == "Bearer"
+    assert "kaaval_" not in resp.text
+    assert reached == {"db": 0, "collect": 0}
+
+
+@pytest.mark.parametrize("authorization", [
+    "Bearer wrong-token",
+    f"Bearer {METRICS_TOKEN[:-1]}",          # a prefix of the real token
+    f"Bearer {METRICS_TOKEN}x",              # the real token plus one character
+    f"Bearer {METRICS_TOKEN.upper()}",       # tokens are case-sensitive
+    f"Basic {METRICS_TOKEN}",                # right secret, wrong scheme
+    METRICS_TOKEN,                           # no scheme at all
+    "Bearer",
+    "Bearer ",
+])
+def test_metrics_rejects_incorrect_credentials(scrape, monkeypatch, authorization):
+    get, reached = scrape
+    monkeypatch.setenv("KAAVAL_METRICS_TOKEN", METRICS_TOKEN)
+
+    resp = get(authorization)
+
+    assert resp.status_code == 401
+    assert resp.headers["www-authenticate"] == "Bearer"
+    assert "kaaval_" not in resp.text
+    assert reached == {"db": 0, "collect": 0}
+
+
+@pytest.mark.parametrize("configured, scheme", [
+    (METRICS_TOKEN, "Bearer"),
+    (METRICS_TOKEN, "bearer"),               # the auth scheme is case-insensitive
+    (METRICS_TOKEN + "\n", "Bearer"),       # secret mounted from a file with a trailing newline
+])
+def test_authenticated_scrape_returns_prometheus_content_type_and_real_data(scrape, monkeypatch, configured, scheme):
+    get, reached = scrape
+    monkeypatch.setenv("KAAVAL_METRICS_TOKEN", configured)
+
+    resp = get(f"{scheme} {METRICS_TOKEN}")
 
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith(CONTENT_TYPE_LATEST.split(";")[0])
     assert 'kaaval_findings{cluster_id="local",severity="HIGH",type="rbac"} 1.0' in resp.text
+    assert reached == {"db": 1, "collect": 1}
