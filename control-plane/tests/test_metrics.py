@@ -28,6 +28,18 @@ TENANT_ID = uuid.UUID("7e3a5b1c-9d2f-4e6a-8b0c-a1b2c3d4e5f6")
 T0 = datetime.datetime(2026, 12, 1, 10, 0, 0)
 
 
+_opened = []  # (session, engine) pairs made by _session(), closed after each test
+
+
+@pytest.fixture(autouse=True)
+def _close_test_databases():
+    yield
+    while _opened:
+        db, engine = _opened.pop()
+        db.close()
+        engine.dispose()
+
+
 def _session(threadsafe: bool = False):
     # threadsafe=True is needed by the HTTP route test: FastAPI runs sync
     # handlers in a threadpool, so SQLite needs check_same_thread=False and a
@@ -44,6 +56,7 @@ def _session(threadsafe: bool = False):
     db = sessionmaker(bind=engine)()
     db.add(models.Tenant(id=TENANT_ID, name="Default"))
     db.commit()
+    _opened.append((db, engine))
     return db
 
 
