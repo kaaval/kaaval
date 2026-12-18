@@ -105,10 +105,11 @@ The score and staleness thresholds (20 and 2 days) match
 To import it, open **Dashboards → New → Import** in Grafana, upload the file
 and pick your Prometheus data source. The dashboard has two variables:
 **Prometheus** selects the data source and **Cluster** filters by
-`cluster_id` (`local` or a registered cluster's UUID). It does not hard-code a
-data source, so you can also provision the file unchanged through a Grafana
-dashboard provider, or with the dashboard sidecar (as kube-prometheus-stack
-uses) from a ConfigMap that carries the sidecar's dashboard label.
+`cluster_id` (`local` or a registered cluster's UUID). No Prometheus data
+source is hard-coded, so you can also provision the file unchanged through a
+Grafana dashboard provider, or with the dashboard sidecar (as
+kube-prometheus-stack uses) from a ConfigMap that carries the sidecar's
+dashboard label.
 
 Finding counts show the latest *completed* scan, so a failing scan keeps the
 last good counts on screen. Read them next to the scan-age panels.

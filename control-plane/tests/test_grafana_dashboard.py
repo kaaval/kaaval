@@ -6,6 +6,7 @@ updating deploy/observability/grafana-dashboard.json fails here instead of
 leaving an empty panel.
 """
 
+import copy
 import datetime
 import json
 import os
@@ -36,6 +37,19 @@ _GROUPING = re.compile(r"\b(?:by|on)\s*\(([^)]*)\)")
 _BY = re.compile(r"\bby\s*\(([^)]*)\)")
 AGGREGATIONS = {"sum", "max", "min", "count"}
 _LABEL_VALUES = re.compile(r"^label_values\((.+),\s*([A-Za-z_][A-Za-z0-9_]*)\)$")
+PROMETHEUS_VARIABLE = {"type": "prometheus", "uid": "${datasource}"}
+_PAIRS = {")": "(", "}": "{", "]": "["}
+
+
+def _balanced(expr):
+    """True if (), {} and [] nest correctly outside string literals."""
+    stack = []
+    for ch in re.sub(_STRING, '""', expr):
+        if ch in "({[":
+            stack.append(ch)
+        elif ch in _PAIRS and (not stack or stack.pop() != _PAIRS[ch]):
+            return False
+    return not stack
 
 
 def _exposed():
@@ -101,7 +115,13 @@ def _selector_problems(where, metric, body, exposed):
 
 
 def expression_problems(where, expr, exposed, legend=""):
-    """Metric, label, label-value and legend problems in one PromQL expression."""
+    """Metric, label, label-value and legend problems in one PromQL expression.
+
+    This reads names, not full PromQL syntax: beyond bracket balance it does
+    not parse the expression.
+    """
+    if not _balanced(expr):
+        return [f"{where}: unbalanced brackets in {expr!r}"]
     problems, labels = [], set()
 
     def selector(match):
@@ -140,6 +160,8 @@ def dashboard_problems(dashboard, exposed):
         if variable["type"] != "query":
             continue
         where = f"variable {variable['name']}"
+        if variable.get("datasource") != PROMETHEUS_VARIABLE:
+            problems.append(f"{where}: datasource must be the ${{datasource}} variable")
         m = _LABEL_VALUES.match(variable["query"].strip())
         if not m:
             problems.append(f"{where}: expected label_values(<selector>, <label>)")
@@ -155,11 +177,13 @@ def dashboard_problems(dashboard, exposed):
     for panel in dashboard["panels"]:
         for t in panel.get("targets", []):
             where = f"panel {panel['title']!r} query {t['refId']}"
+            if t.get("datasource") != PROMETHEUS_VARIABLE:
+                problems.append(f"{where}: datasource must be the ${{datasource}} variable")
             problems += expression_problems(where, t["expr"], exposed, t.get("legendFormat", ""))
             for name in re.findall(r"\$\{?(\w+)", t["expr"]):
                 if name not in variables:
                     problems.append(f"{where}: uses undefined variable ${name}")
-        if panel.get("datasource") != {"type": "prometheus", "uid": "${datasource}"}:
+        if panel.get("datasource") != PROMETHEUS_VARIABLE:
             problems.append(f"panel {panel['title']!r}: datasource must be the ${{datasource}} variable")
     return problems
 
@@ -189,3 +213,19 @@ def test_the_check_catches_a_renamed_metric_label_and_value():
         assert expression_problems("q", bad, exposed, "{{severity}}"), bad
     assert expression_problems("q", good, exposed, "{{type}}")
     assert expression_problems("q", 'sum(kaaval_findings{severity="HIGH"})', exposed, "{{severity}}")
+
+
+def test_the_check_catches_a_hard_coded_query_data_source_and_unbalanced_brackets():
+    exposed = _exposed()
+    dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
+    hard_coded = copy.deepcopy(dashboard)
+    hard_coded["panels"][0]["targets"][0]["datasource"] = {"type": "prometheus", "uid": "prometheus-prod"}
+    assert dashboard_problems(hard_coded, exposed)
+    variable = copy.deepcopy(dashboard)
+    next(v for v in variable["templating"]["list"] if v["name"] == "cluster_id")["datasource"] = {
+        "type": "prometheus", "uid": "prometheus-prod"}
+    assert dashboard_problems(variable, exposed)
+    for bad in ("sum(kaaval_findings))", "sum(kaaval_findings", "sum(kaaval_findings{severity=\"HIGH\")"):
+        assert expression_problems("q", bad, exposed), bad
+    # a bracket inside a string literal does not count
+    assert expression_problems("q", 'sum(kaaval_findings{cluster_id=~"(local|x"})', exposed) == []
