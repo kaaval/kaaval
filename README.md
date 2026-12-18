@@ -20,7 +20,7 @@ Tried the sample yourself or with an AI assistant? [Share a first-run result](ht
 
 ## What it does today
 
-- **Prometheus on main** — use a dedicated operator token for latest findings, maximum risk and scan freshness. See [setup and alerts](deploy/observability/README.md).
+- **Prometheus metrics** — use a dedicated operator token for latest findings, maximum risk and scan freshness. See [setup and alerts](deploy/observability/README.md).
 
 - **Trivy and Grype report import** — score existing image reports with `scan image --from-trivy report.json` or `--from-grype report.json`. Supports stdin, contextual CI gates, JSON/table/SARIF/JUnit/PolicyReport output, and tenant-scoped API storage. [Import guide](docs/trivy-grype-integration.md).
 - **CVE scanning** — connects to your live cluster (in-cluster or via kubeconfig), fingerprints the control plane version and running add-ons (`ingress-nginx`, `coredns`, `metrics-server`, CSI drivers, etc.), and cross-references what's actually running against the official Kubernetes CVE feed and NVD. No guessing which CVEs apply to you — only the ones that match your real component versions show up.
@@ -85,18 +85,18 @@ With Git and Docker running, scan the bundled Kubernetes RBAC fixture:
 ```bash
 git clone https://github.com/kaaval/kaaval.git
 cd kaaval
-docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:edge \
+docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:1.2.0 \
   scan rbac --manifests /scan/rbac-fixtures.yaml --output table
 ```
 
-The sample directory is mounted read-only. The `z` option lets Docker read this fixture on SELinux hosts. Look for `Kaaval RBAC scan` and `CRITICAL=1`. The finding comes from the sample YAML. This scan runs without a Kubernetes cluster, database, or cloud account. The `:edge` tag tracks main. See [Getting started](docs/getting-started.md) to test a pipeline gate, import an image report, or scan a disposable cluster.
+The sample directory is mounted read-only. The `z` option lets Docker read this fixture on SELinux hosts. Look for `Kaaval RBAC scan` and `CRITICAL=1`. The finding comes from the sample YAML. This scan runs without a Kubernetes cluster, database, or cloud account. Use `:edge` to try newer changes from main. See [Getting started](docs/getting-started.md) to test a pipeline gate, import an image report, or scan a disposable cluster.
 
 ### 2. Scan your own manifests in CI (no server, no database)
 
 Straight from the published image, no build:
 
 ```bash
-docker run --rm -v "$PWD/k8s:/scan:ro" ghcr.io/kaaval/kaaval:edge \
+docker run --rm -v "$PWD/k8s:/scan:ro" ghcr.io/kaaval/kaaval:1.2.0 \
     scan rbac --manifests /scan --fail-on-score 20
 ```
 

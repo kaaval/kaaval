@@ -7,7 +7,7 @@ Run the [README quickstart](../README.md#quickstart) with Git and Docker. Keep t
 Run the same fixture with a severity threshold:
 
 ```bash
-docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:edge \
+docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:1.2.0 \
   scan rbac --manifests /scan/rbac-fixtures.yaml --fail-on-severity HIGH
 echo "$?"
 ```
@@ -19,7 +19,7 @@ In an interactive shell the second command should print `1`. The scan completed 
 Use the bundled Trivy JSON as input to the same image:
 
 ```bash
-docker run --rm -v "$PWD/control-plane/tests/fixtures:/reports:ro,z" ghcr.io/kaaval/kaaval:edge \
+docker run --rm -v "$PWD/control-plane/tests/fixtures:/reports:ro,z" ghcr.io/kaaval/kaaval:1.2.0 \
   scan image --from-trivy /reports/trivy_report_sample.json --output json
 ```
 
