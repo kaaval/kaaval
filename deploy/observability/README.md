@@ -88,3 +88,27 @@ before `docker compose up`.
 `prometheusrule.yaml` is an example `PrometheusRule` (Prometheus Operator)
 with five alerts: critical findings, high contextual risk, stale scans,
 registered clusters that have never completed a scan, and scrape target down.
+
+## Grafana dashboard
+
+`grafana-dashboard.json` puts the gauges above on one page:
+
+- findings by severity, as totals, per cluster and scan type, and over time;
+- findings by scan type (`cve`, `rbac`) over time;
+- the highest contextual risk score, overall and per cluster;
+- time since the latest completed scan, overall and per cluster;
+- active registered clusters, and how many have never completed a CVE scan.
+
+The score and staleness thresholds (20 and 2 days) match
+`prometheusrule.yaml`. If you change one file, change the other too.
+
+To import it, open **Dashboards → New → Import** in Grafana, upload the file
+and pick your Prometheus data source. The dashboard has two variables:
+**Prometheus** selects the data source and **Cluster** filters by
+`cluster_id` (`local` or a registered cluster's UUID). It does not hard-code a
+data source, so you can also provision the file unchanged through a Grafana
+dashboard provider, or with the dashboard sidecar (as kube-prometheus-stack
+uses) from a ConfigMap that carries the sidecar's dashboard label.
+
+Finding counts show the latest *completed* scan, so a failing scan keeps the
+last good counts on screen. Read them next to the scan-age panels.
