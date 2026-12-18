@@ -16,7 +16,11 @@
 
 Most scanners stop at detection: here's 800 CVEs, here's 50 risky RBAC bindings, good luck prioritizing them. Kaaval is built around a different principle — a finding is only useful once it's tied to *your* environment and comes with a concrete next step. Every finding, whether it's a CVE or an RBAC misconfiguration, is run through the same **Contextual Risk Score** engine and ranked by what actually matters to you, not a flat severity sort.
 
+Tried the sample yourself or with an AI assistant? [Share a first-run result](https://github.com/kaaval/kaaval/issues/new?template=first_run.yml), including successful runs.
+
 ## What it does today
+
+- **Prometheus on main** — use a dedicated operator token for latest findings, maximum risk and scan freshness. See [setup and alerts](deploy/observability/README.md).
 
 - **Trivy and Grype report import** — score existing image reports with `scan image --from-trivy report.json` or `--from-grype report.json`. Supports stdin, contextual CI gates, JSON/table/SARIF/JUnit/PolicyReport output, and tenant-scoped API storage. [Import guide](docs/trivy-grype-integration.md).
 - **CVE scanning** — connects to your live cluster (in-cluster or via kubeconfig), fingerprints the control plane version and running add-ons (`ingress-nginx`, `coredns`, `metrics-server`, CSI drivers, etc.), and cross-references what's actually running against the official Kubernetes CVE feed and NVD. No guessing which CVEs apply to you — only the ones that match your real component versions show up.

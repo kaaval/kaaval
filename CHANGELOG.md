@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - Release candidate
+
+- Expose the latest completed CVE and RBAC findings through an operator-wide Prometheus endpoint contributed by @donkk11 (#172). Set a dedicated `KAAVAL_METRICS_TOKEN` to enable it. The endpoint returns 404 by default. See the [scrape setup and alert rules](deploy/observability/README.md).
+- Try a Docker-only sample scan and share results through the first-run issue form. See [Getting started](docs/getting-started.md).
+- Refresh dashboard dependencies to address five dependency alerts (#231).
+
 ### September maintenance
 - Add image-report CLI ingestion (`scan image --from-trivy/--from-grype`, including
   stdin), contextual gates, and all five output formats. Add authenticated
@@ -210,5 +216,6 @@ First public release, at the time under the name **Argus**.
 - All dead pre-launch "Pro-NDS" enterprise-console code (12 backend routers,
   13 dashboard pages) that called APIs which no longer existed.
 
-[Unreleased]: https://github.com/kaaval/kaaval/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/kaaval/kaaval/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/kaaval/kaaval/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/kaaval/kaaval/releases/tag/v1.1.0
