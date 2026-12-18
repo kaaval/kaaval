@@ -37,6 +37,8 @@ _GROUPING = re.compile(r"\b(?:by|on)\s*\(([^)]*)\)")
 _BY = re.compile(r"\bby\s*\(([^)]*)\)")
 AGGREGATIONS = {"sum", "max", "min", "count"}
 _LABEL_VALUES = re.compile(r"^label_values\((.+),\s*([A-Za-z_][A-Za-z0-9_]*)\)$")
+# A regex matcher that is only literal alternatives (Prometheus anchors it).
+_LITERALS = re.compile(r"[A-Za-z0-9_:-]+(?:\|[A-Za-z0-9_:-]+)*")
 PROMETHEUS_VARIABLE = {"type": "prometheus", "uid": "${datasource}"}
 _PAIRS = {")": "(", "}": "{", "]": "["}
 
@@ -109,16 +111,18 @@ def _selector_problems(where, metric, body, exposed):
             continue
         if label not in labels:
             problems.append(f"{where}: label {label} does not exist on {'/'.join(names)}")
-        elif op == "=" and "$" not in value and not any(value in exposed[n][label] for n in names):
-            problems.append(f"{where}: {label}={value!r} never occurs on {'/'.join(names)}")
+        elif "$" not in value and (op == "=" or (op == "=~" and _LITERALS.fullmatch(value))):
+            for literal in value.split("|") if op == "=~" else [value]:
+                if not any(literal in exposed[n][label] for n in names):
+                    problems.append(f"{where}: {label} value {literal!r} never occurs on {'/'.join(names)}")
     return problems, labels
 
 
 def expression_problems(where, expr, exposed, legend=""):
     """Metric, label, label-value and legend problems in one PromQL expression.
 
-    This reads names, not full PromQL syntax: beyond bracket balance it does
-    not parse the expression.
+    These are regular-expression checks of selectors, groupings, label values,
+    legends and bracket balance, not a PromQL parser.
     """
     if not _balanced(expr):
         return [f"{where}: unbalanced brackets in {expr!r}"]
@@ -203,12 +207,14 @@ def test_the_check_catches_a_renamed_metric_label_and_value():
     good = 'sum by (severity) (kaaval_findings{cluster_id=~"$cluster_id", severity="HIGH"})'
     assert expression_problems("q", good, exposed, "{{severity}}") == []
     assert expression_problems("q", "sum by (severity) (kaaval_findings)", exposed, "{{severity}}") == []
+    assert expression_problems("q", good.replace('severity="HIGH"', 'severity=~"HIGH|CRITICAL"'), exposed) == []
     for bad in (
         good.replace("kaaval_findings", "kaaval_findings_total"),
         good.replace("cluster_id=~", "cluster=~"),
         good.replace('"HIGH"', '"high"'),
         good.replace("by (severity)", "by (namespace)"),
         good.replace("sum by", "avg by"),
+        good.replace('severity="HIGH"', 'severity=~"HIGH|SEVERE"'),
     ):
         assert expression_problems("q", bad, exposed, "{{severity}}"), bad
     assert expression_problems("q", good, exposed, "{{type}}")
