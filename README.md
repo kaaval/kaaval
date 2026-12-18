@@ -74,43 +74,36 @@ Kaaval is fully open source under Apache-2.0 — no open-core split, no feature 
 
 ## Quickstart
 
-### 1. Run a first scan locally
+### 1. Try a scan on sample data
 
-With Git, Make, and Python 3.14 available as `python3`, scan the bundled RBAC manifests. The first run installs the control-plane dependencies into `.venv`. This path needs no cluster, database, or cloud credentials.
+With Git and Docker running, scan the bundled Kubernetes RBAC fixture:
 
 ```bash
 git clone https://github.com/kaaval/kaaval.git
 cd kaaval
-make scan-manifests
+docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:edge \
+  scan rbac --manifests /scan/rbac-fixtures.yaml --output table
 ```
 
-The fixture contains deliberately risky permissions. Read the highest-ranked finding, its contextual score, and the suggested remediation. To try an existing image report, use the same environment and a bundled Trivy sample:
-
-```bash
-(cd control-plane && ../.venv/bin/python -m app.cli scan image \
-  --from-trivy tests/fixtures/trivy_report_sample.json --output json)
-```
-
-For a live-cluster trial, install Docker, kind, and kubectl. From the checkout, run `make setup-dev` to create the disposable cluster and load the fixtures. Confirm `kubectl config current-context` shows `kind-kaaval-dev` before running `make scan`. Remove the test cluster with `make teardown-dev`.
+The sample directory is mounted read-only. The `z` option lets Docker read this fixture on SELinux hosts. Look for `Kaaval RBAC scan` and `CRITICAL=1`. The finding comes from the sample YAML. This scan runs without a Kubernetes cluster, database, or cloud account. The `:edge` tag tracks main. See [Getting started](docs/getting-started.md) to test a pipeline gate, import an image report, or scan a disposable cluster.
 
 ### 2. Scan your own manifests in CI (no server, no database)
 
 Straight from the published image, no build:
 
 ```bash
-docker run --rm -v "$PWD/k8s:/scan" ghcr.io/kaaval/kaaval \
+docker run --rm -v "$PWD/k8s:/scan:ro" ghcr.io/kaaval/kaaval:edge \
     scan rbac --manifests /scan --fail-on-score 20
 ```
 
-> On SELinux-enforcing hosts (Fedora, RHEL), add `:z` to the volume flag
-> (`-v "$PWD/k8s:/scan:z"`) or the container can't read the mount.
+> On SELinux-enforcing hosts (Fedora, RHEL), add the shared relabel option `z` to the volume flag
+> (`-v "$PWD/k8s:/scan:ro,z"`) or the container can't read the mount.
 
 There's also a [GitHub Action](docs/ci-integration.md) plus GitLab/Jenkins/Argo CD
 recipes, and gating on the *contextual* score means the same finding can block a
 production/PCI pipeline yet pass in dev.
 
-Check the control-plane dependencies directly from the CLI, without starting
-the API:
+To check control-plane dependencies from a source checkout, first run `make venv` with Python 3.14 available as `python3`. Then run:
 
 ```bash
 (cd control-plane && ../.venv/bin/python -m app.cli doctor)
@@ -156,17 +149,21 @@ Where this is going: [ROADMAP.md](ROADMAP.md). **Using Kaaval?** Add yourself to
 
 ## Development
 
-```bash
-# control-plane
-cd control-plane
-pip install -r requirements.txt
-KAAVAL_ADMIN_PASSWORD=test-admin-password pytest tests/
+From the repository root, run the backend suite with Python 3.14, Make, and Docker:
 
-# dashboard
-cd dashboard
-npm ci
-npm run dev
+```bash
+make db
+make test
+make db-stop
 ```
+
+For dashboard development, use Node.js 26 as in CI:
+
+```bash
+(cd dashboard && npm ci && npm run dev)
+```
+
+New contributors can start by trying the sample and reporting the first unclear step, or by picking an issue in the [contributing guide](CONTRIBUTING.md).
 
 ## Documentation
 
