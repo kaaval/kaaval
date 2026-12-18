@@ -22,5 +22,5 @@ Run from the repository root with Make and Python 3.14 on PATH as `python3`. The
 - [docs/contextual-risk-score.md](docs/contextual-risk-score.md) — Explanation of the contextual risk calculation formula.
 - [docs/rbac-rules.md](docs/rbac-rules.md) — Full catalog of RBAC security scanner checks.
 - [docs/ci-integration.md](docs/ci-integration.md) — Recipes for GitLab, GitHub Actions, Jenkins, and Argo CD.
-
+- [Prometheus metrics](docs/api.md#prometheus-metrics) — Operator-wide gauges require a dedicated scrape token.
 - [Image report import](docs/trivy-grype-integration.md) — CLI and authenticated API for Trivy and Grype reports.

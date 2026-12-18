@@ -39,7 +39,8 @@ a pure adapter ([pattern](docs/trivy-grype-integration.md)).
 - [x] Trivy report ingestion — [#5](https://github.com/kaaval/kaaval/issues/5); CLI import, contextual gates, and authenticated API storage
 - [x] Grype report ingestion — [#6](https://github.com/kaaval/kaaval/issues/6); same CLI/API contract as Trivy
 - [ ] Kyverno PolicyReport **ingestion** — consume admission results as a finding source — [#35](https://github.com/kaaval/kaaval/issues/35) **[help wanted]**
-- [ ] Prometheus `/metrics` endpoint — [#3](https://github.com/kaaval/kaaval/issues/3) **[help wanted]**
+- [x] Token-protected [Prometheus metrics and alert examples](deploy/observability/README.md) merged in [#172](https://github.com/kaaval/kaaval/pull/172).
+- [ ] Grafana panel for findings, contextual risk and scan freshness — [#3](https://github.com/kaaval/kaaval/issues/3) **[help wanted]**
 - [x] `GET /rbac/scan/diff` — added, resolved, and severity-changed findings — [#4](https://github.com/kaaval/kaaval/issues/4)
 - [x] CIS 5.1.6 ServiceAccount and workload token automount — [#7](https://github.com/kaaval/kaaval/issues/7)
 - [ ] Auto-detect data classification / exposure from namespace labels — [#36](https://github.com/kaaval/kaaval/issues/36)
