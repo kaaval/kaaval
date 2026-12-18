@@ -216,6 +216,6 @@ First public release, at the time under the name **Argus**.
 - All dead pre-launch "Pro-NDS" enterprise-console code (12 backend routers,
   13 dashboard pages) that called APIs which no longer existed.
 
-[Unreleased]: https://github.com/kaaval/kaaval/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/kaaval/kaaval/compare/v1.1.0...v1.2.0
+[Unreleased]: https://github.com/kaaval/kaaval/commits/main/
+[1.2.0]: https://github.com/kaaval/kaaval/compare/v1.1.0...34384f0a3bdd6d645226aeb77c2cbb2c86a9a251
 [1.1.0]: https://github.com/kaaval/kaaval/releases/tag/v1.1.0

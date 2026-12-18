@@ -5,8 +5,9 @@ OpenAPI docs are served at `/docs` (Swagger UI) and `/redoc` by FastAPI.
 
 ## Authentication
 
-Login is OAuth2 password flow (form-encoded); everything else takes the
-access token as a bearer header. Tokens: short-lived access + refresh.
+Use the OAuth2 password flow (form-encoded) to obtain an access token and
+a refresh token. Send the access token as a bearer header for tenant API
+requests. Prometheus uses a [dedicated scrape token](#prometheus-metrics).
 
 ```bash
 # login (admin user is seeded on first startup — see the README)
@@ -30,6 +31,20 @@ curl -s http://localhost:8000/auth/me -H "Authorization: Bearer $TOKEN"
 Errors are standard FastAPI shape: `{"detail": "..."}` with 401 (bad/missing
 token), 404 (missing resource), 400 (validation), 502 (upstream fetch
 failures, e.g. a feed URL that won't load).
+
+## Prometheus metrics
+
+`GET /metrics` exposes an operator-wide view across tenants. Set
+`KAAVAL_METRICS_TOKEN` on the control plane and configure Prometheus to
+send that same secret as a bearer token. Keep it separate from user login
+credentials. The endpoint returns 404 when the setting is unset or blank,
+401 for missing or incorrect credentials when enabled, and 200 with
+Prometheus text on a successful scrape.
+
+The gauges cover active cluster registrations, findings by severity,
+maximum contextual score and the last completed scan time. A failed scan
+leaves the previous completed result visible. Check freshness alongside
+finding counts. See the [scrape configuration and alert rules](../deploy/observability/README.md).
 
 ## Risk context
 
