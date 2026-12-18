@@ -42,6 +42,8 @@ services:
       KAAVAL_SECRET_KEY: ${KAAVAL_SECRET_KEY:-change_me_in_prod}
       KAAVAL_REFRESH_SECRET_KEY: ${KAAVAL_REFRESH_SECRET_KEY:-change_me_refresh_in_prod}
       KAAVAL_ADMIN_PASSWORD: ${KAAVAL_ADMIN_PASSWORD:-}
+      # Bearer token for Prometheus scrapes of /metrics; unset = endpoint disabled.
+      KAAVAL_METRICS_TOKEN: ${KAAVAL_METRICS_TOKEN:-}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       EXTENSIONS_DIR: /app/extensions/integrations
     volumes:

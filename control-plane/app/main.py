@@ -7,7 +7,8 @@ from typing import Optional
 
 from fastapi import FastAPI, Depends, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.exc import DisconnectionError, InterfaceError, OperationalError, SQLAlchemyError
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 from . import __version__, models, database, auth, audit
 from .cve_service import cve_service as _cve_service
 from .health import _DB_FIX, _database_passwords, _safe_url, run_deep_checks
+from .metrics import collect_metrics, require_metrics_token
 from .routers import cve, rbac, ingest
 
 logger = logging.getLogger(__name__)
@@ -228,6 +230,18 @@ def health(deep: bool = False):
         status_code=503 if report["status"] == "error" else 200,
         content=report,
     )
+
+
+# The token check is a route-level dependency, so FastAPI resolves it before
+# get_db: a rejected scrape never opens a database session.
+@app.get("/metrics", dependencies=[Depends(require_metrics_token)])
+def metrics(db: Session = Depends(database.get_db)):
+    """Prometheus exposition format — findings from the latest CVE and RBAC scans.
+
+    Requires ``Authorization: Bearer <KAAVAL_METRICS_TOKEN>``; disabled (404)
+    when no token is configured.
+    """
+    return Response(content=collect_metrics(db), media_type=CONTENT_TYPE_LATEST)
 
 
 # ── Auth ───────────────────────────────────────────────────────────────────────
