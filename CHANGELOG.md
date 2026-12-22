@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Upgrade the Kubernetes Python client with its required Pydantic version. Keep existing `postgresql://` deployments on the packaged psycopg2 driver with SQLAlchemy 2.1.
+- Update React and React DOM together to 19.3.1 and group future React dependency updates.
+
 ## [1.2.0] - 2026-12-19
 
 - Expose the latest completed CVE and RBAC findings through an operator-wide Prometheus endpoint contributed by @donkk11 (#172). Set a dedicated `KAAVAL_METRICS_TOKEN` to enable it. The endpoint returns 404 by default. See the [scrape setup and alert rules](https://github.com/kaaval/kaaval/blob/v1.2.0/deploy/observability/README.md).
