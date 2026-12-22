@@ -1,12 +1,19 @@
 import os
 from contextvars import ContextVar
 from sqlalchemy import create_engine, text
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://kaaval:password@127.0.0.1:5432/kaaval_db")
 
-engine = create_engine(DATABASE_URL)
+
+def create_db_engine(url: str, **kwargs):
+    """Keep using our packaged psycopg2 driver with SQLAlchemy 2.1."""
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url.removeprefix("postgresql://")
+    return create_engine(url, **kwargs)
+
+
+engine = create_db_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()

@@ -21,7 +21,6 @@ os.environ.setdefault("KAAVAL_ADMIN_PASSWORD", "test-admin-password")
 from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 
 from app import database, models
 from app.health import (
@@ -53,7 +52,7 @@ def _is_database_reachable() -> bool:
 
 
 def _dead_engine():
-    return create_engine(DEAD_DB_URL, connect_args={"connect_timeout": 1})
+    return database.create_db_engine(DEAD_DB_URL, connect_args={"connect_timeout": 1})
 
 
 # ── Postgres down ──────────────────────────────────────────────────────────────
@@ -232,7 +231,7 @@ def _failing_create_all(exc):
 
 def _init_schema_failure(monkeypatch, caplog, exc):
     monkeypatch.setattr(models.Base.metadata, "create_all", _failing_create_all(exc))
-    engine = create_engine(_SECRET_URL)  # never connects: create_all is patched
+    engine = database.create_db_engine(_SECRET_URL)  # never connects: create_all is patched
     with caplog.at_level(logging.ERROR, logger="app.main"):
         with pytest.raises(app_main.SchemaInitializationError) as ctx:
             app_main.initialize_schema(engine)
@@ -284,7 +283,7 @@ def test_schema_init_failure_fails_startup_instead_of_serving(monkeypatch, caplo
 @pytest.mark.parametrize("query_key", ["password", "sslpassword"])
 def test_schema_init_masks_query_passwords_in_url_and_driver_detail(monkeypatch, caplog, query_key):
     secret = "query-only-review-password"
-    engine = create_engine(
+    engine = database.create_db_engine(
         f"postgresql://kaaval@db.internal:5432/kaaval_db?{query_key}={secret}&application_name=kaaval"
     )
     exc = OperationalError("CREATE TABLE tenants (...)", {}, Exception(f"connection refused: {secret}"))
@@ -300,7 +299,7 @@ def test_schema_init_masks_query_passwords_in_url_and_driver_detail(monkeypatch,
 
 def test_deep_health_masks_query_passwords(monkeypatch):
     secret = "deep-health-review-password"
-    engine = create_engine(f"postgresql://kaaval@db.internal/kaaval_db?password={secret}")
+    engine = database.create_db_engine(f"postgresql://kaaval@db.internal/kaaval_db?password={secret}")
     monkeypatch.setattr(engine, "connect", lambda: (_ for _ in ()).throw(OperationalError("", {}, Exception(secret))))
     result = check_database(engine)
     assert not result["ok"]
