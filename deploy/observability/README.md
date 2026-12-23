@@ -102,8 +102,9 @@ registered clusters that have never completed a scan, and scrape target down.
 The score and staleness thresholds (20 and 2 days) match
 `prometheusrule.yaml`. If you change one file, change the other too.
 
-To import it, open **Dashboards → New → Import** in Grafana, upload the file
-and pick your Prometheus data source. The dashboard has two variables:
+To import it, open **Dashboards → New → Import** in Grafana and upload the
+file. The import screen asks for no data source; after import, pick yours in
+the **Prometheus** variable at the top. The dashboard has two variables:
 **Prometheus** selects the data source and **Cluster** filters by
 `cluster_id` (`local` or a registered cluster's UUID). No Prometheus data
 source is hard-coded, so you can also provision the file unchanged through a
@@ -113,3 +114,19 @@ dashboard label.
 
 Finding counts show the latest *completed* scan, so a failing scan keeps the
 last good counts on screen. Read them next to the scan-age panels.
+
+**Data source.** The dashboard needs a Prometheus data source pointing at the
+Prometheus that scrapes `/metrics` as described above. Add one under
+**Connections → Data sources** with your Prometheus URL, or provision it:
+
+```yaml
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+```
+
+Tested by importing the file through the UI into Grafana 13.4.0, with
+Prometheus 3.17.0 scraping a control plane that held synthetic scans.
