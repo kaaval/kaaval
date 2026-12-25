@@ -25,3 +25,4 @@ Run from the repository root with Make and Python 3.14 on PATH as `python3`. The
 - [Prometheus metrics](docs/api.md#prometheus-metrics) — Operator-wide gauges require a dedicated scrape token.
 - [Image report import](docs/trivy-grype-integration.md) — CLI and authenticated API for Trivy and Grype reports.
 - [Standalone RBAC audit](docs/rbac-audit.md) — Dedicated namespace, suspended Helm CronJob and separate operator publication.
+- [Helm pilot](docs/audit-pilot.md) — Render locally first. Use only an approved staging context. Keep reports private.

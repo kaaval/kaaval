@@ -1,4 +1,6 @@
 {{- $name := include "audit.name" . -}}
+{{- $image := .Values.image | default dict -}}
+{{- $openshift := .Values.openshift | default dict -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -65,17 +67,23 @@ spec:
           serviceAccountName: {{ $name }}
           automountServiceAccountToken: true
           restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+{{ toYaml . | indent 12 }}
+          {{- end }}
           securityContext:
             runAsNonRoot: true
+            {{- if not $openshift.enabled }}
             runAsUser: 10001
             runAsGroup: 10001
             fsGroup: 10001
+            {{- end }}
             seccompProfile:
               type: RuntimeDefault
           containers:
             - name: kaaval
               # ghcr.io/kaaval/kaaval:1.2.0
-              image: ghcr.io/kaaval/kaaval@sha256:bb4c699ee20dfb9aab980c64880922b4b8b4cfebb89427cfea22e36c182547d5
+              image: {{ $image.repository | default "ghcr.io/kaaval/kaaval" }}@sha256:bb4c699ee20dfb9aab980c64880922b4b8b4cfebb89427cfea22e36c182547d5
               imagePullPolicy: IfNotPresent
               # Buffer output so warnings about unavailable token checks cannot
               # masquerade as complete evidence. Keep diagnostics out of report YAML.

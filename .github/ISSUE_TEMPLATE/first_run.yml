@@ -5,7 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Run the README Docker quickstart on the bundled RBAC fixture. Look for `CRITICAL=1` and identify the binding.
+        Choose the README Docker fixture or the [Helm pilot](https://github.com/kaaval/kaaval/blob/main/docs/audit-pilot.md).
+        For the Docker fixture, look for `CRITICAL=1` and identify the binding.
+        For Helm, share only platform, versions, CNI mode, timings and pass/fail/skipped outcomes. Omit cluster commands, addresses, identities, logs and raw reports.
         Use public fixtures. Remove secrets, hostnames, paths and private findings. Report vulnerabilities via SECURITY.md.
   - type: dropdown
     id: tester
@@ -20,15 +22,15 @@ body:
   - type: textarea
     id: setup
     attributes:
-      label: Version, OS, installation method and command
-      description: Include a public CI link if available.
+      label: Versions, platform and installation method
+      description: For the Docker fixture, include the sample command. For Helm, specify offline rendering or an authorized staging test.
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
       label: Expected and observed result
-      description: Include the exit code and a short sanitized excerpt. Mention any steps you skipped.
+      description: Include the exit code if available. Mention any steps you skipped.
     validations:
       required: true
   - type: textarea

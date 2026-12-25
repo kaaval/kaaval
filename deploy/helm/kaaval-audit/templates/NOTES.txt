@@ -1,0 +1,23 @@
+{{- $name := include "audit.name" . -}}
+Kaaval RBAC audit {{ $name }} in {{ .Release.Namespace }}
+{{ if .Values.suspend -}}
+The schedule is suspended. Run one manual scan after confirming policy enforcement.
+{{ else -}}
+Scheduling is active (UTC). Check for running Jobs before triggering a manual scan.
+{{ end -}}
+Network policy mode is {{ .Values.network.mode }}. DNS allowance is {{ .Values.network.allowDNS }}.
+Isolation applies to the entire namespace. Verify both allowed and denied traffic.
+{{ with .Values.openshift -}}
+{{ if .enabled -}}
+Verify that OpenShift admission assigns a non-root UID in this project.
+{{ end -}}
+{{ end }}
+In Bash, set CTX to the reviewed context used for installation.
+
+  kubectl --context "${CTX:?Set CTX}" -n {{ .Release.Namespace }} get cronjob {{ $name }}
+  job="audit-$(date +%s)"
+  kubectl --context "${CTX:?Set CTX}" -n {{ .Release.Namespace }} create job --from=cronjob/{{ $name }} "$job"
+  kubectl --context "${CTX:?Set CTX}" -n {{ .Release.Namespace }} wait --for=condition=complete "job/$job" --timeout=330s
+
+Reports are sensitive. Inspect the successful pod logs privately.
+The scanner cannot publish reports. See docs/rbac-audit.md for operator steps.
