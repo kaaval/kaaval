@@ -1,0 +1,121 @@
+{{- $name := include "audit.name" . -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-context
+  namespace: {{ .Release.Namespace | quote }}
+data:
+  kaaval.yaml: |
+{{ toYaml .Values.context | indent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-{{ $name }}
+rules:
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["pods", "serviceaccounts"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-{{ $name }}-binding
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Namespace }}-{{ $name }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  suspend: {{ .Values.suspend }}
+  timeZone: Etc/UTC
+  schedule: {{ .Values.schedule | quote }}
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+{{ include "audit.selector" . | indent 12 }}
+        spec:
+          serviceAccountName: {{ $name }}
+          automountServiceAccountToken: true
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: kaaval
+              # ghcr.io/kaaval/kaaval:1.2.0
+              image: ghcr.io/kaaval/kaaval@sha256:bb4c699ee20dfb9aab980c64880922b4b8b4cfebb89427cfea22e36c182547d5
+              imagePullPolicy: IfNotPresent
+              # Buffer output so warnings about unavailable token checks cannot
+              # masquerade as complete evidence. Keep diagnostics out of report YAML.
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  umask 077
+                  if ! python -m app.cli scan rbac --context-file /etc/kaaval/kaaval.yaml --output policyreport > /tmp/report.yaml 2> /tmp/diagnostics; then
+                    echo "Kaaval scan failed. Check the API, permissions and context." >&2
+                    exit 2
+                  fi
+                  if [ -s /tmp/diagnostics ] || [ ! -s /tmp/report.yaml ]; then
+                    echo "Kaaval returned diagnostics or no report. Check coverage before publishing." >&2
+                    exit 2
+                  fi
+                  # A successful Pod records a digest separately from the log stream.
+                  python -c 'import hashlib, pathlib; print(hashlib.sha256(pathlib.Path("/tmp/report.yaml").read_bytes()).hexdigest())' > /dev/termination-log
+                  cat /tmp/report.yaml
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: context
+                  mountPath: /etc/kaaval
+                  readOnly: true
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: context
+              configMap:
+                name: {{ $name }}-context

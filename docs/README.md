@@ -8,6 +8,7 @@ Start with [Getting started](getting-started.md) to run a sample scan and interp
 | [contextual-risk-score.md](contextual-risk-score.md) | The scoring formula, exact weights, worked examples, how to set the risk context, design rationale |
 | [rbac-rules.md](rbac-rules.md) | Every RBAC rule: triggers, severities, CIS v1.12.0 mappings, suppression logic, expected-finding notes |
 | [api.md](api.md) | REST reference: auth flow, every endpoint, request/response examples |
+| [rbac-audit.md](rbac-audit.md) | Standalone Helm audit, network isolation, report reconciliation and migration |
 | [ci-integration.md](ci-integration.md) | The headless CLI, `kaaval.yaml` risk-context-as-code, exit-code gating, GitHub Actions / GitLab / Jenkins / Argo CD recipes |
 | [trivy-grype-integration.md](trivy-grype-integration.md) | CLI and authenticated API for importing native Trivy/Grype JSON, contextual scoring, CI gates, and supported output formats |
 | [design/zero-trust-rbac.md](design/zero-trust-rbac.md) | Design (RFC): identity-centric Zero-Trust RBAC analysis, anchored to NIST SP 800-207A — the Effective Access Graph and beyond |

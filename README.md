@@ -28,7 +28,7 @@ Tried the sample yourself or with an AI assistant? [Share a first-run result](ht
 - **Contextual Risk Score** — the same CVE or RBAC finding ranks differently depending on your answers to four questions: is this production or dev? What data lives here (PII, financial, PHI)? Which compliance frameworks apply (PCI-DSS, HIPAA, SOC2)? Is it internet-facing? The score is never a black box — every finding shows exactly which factors pushed it up or down. Formula and weights: [docs/contextual-risk-score.md](docs/contextual-risk-score.md).
 - **Remediation on every finding** — not just detection: each finding carries what to do (with the `kubectl` command), why it matters in *your* context, the CIS v1.12.0 control it maps to, a compliance note (PCI-DSS/HIPAA/SOC2), and an audit-trail note — in the API, the dashboard, and the PDF.
 - **CI/CD gating** — a headless CLI scans RBAC manifests at PR time (shift-left) or a live cluster post-deploy, and fails the pipeline on the *contextual* score, not a flat severity: the same finding that blocks a production/PCI pipeline can pass in dev. Ships with a GitHub Action and GitLab/Jenkins/Argo CD recipes: [docs/ci-integration.md](docs/ci-integration.md).
-- **PolicyReport output** — findings emit as Kubernetes-standard [PolicyReport CRDs](https://github.com/kubernetes-sigs/wg-policy-prototypes/tree/master/policy-report) (`--output policyreport`), so they land in [policy-reporter](https://kyverno.github.io/policy-reporter/) side by side with Kyverno and Falco results — contextual score and remediation included.
+- **PolicyReport output** — findings emit as Kubernetes-standard [PolicyReport CRDs](https://github.com/kubernetes-sigs/wg-policy-prototypes/tree/master/policy-report) (`--output policyreport`), which an authorized operator can publish to [policy-reporter](https://kyverno.github.io/policy-reporter/) side by side with Kyverno and Falco results — contextual score and remediation included.
 - **PDF reporting** — export any scan (CVE or RBAC) as a shareable report.
 - **Multi-cluster comparison** — register multiple clusters and scan/compare across them.
 - **Kyverno policies** — admission-time counterparts of the RBAC rules in [`policies/kyverno/`](policies/kyverno/README.md), with an honest map of what the upstream policy library already covers and two policies being contributed upstream.
@@ -135,7 +135,7 @@ docker compose -f deploy/docker-compose.yml logs control-plane | grep "Admin cre
 
 Dashboard: http://localhost:3000. API: http://localhost:8000.
 
-The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also needs cluster credentials reachable from the scanning process. For a scheduled scan inside Kubernetes, use the [CronJob deployment guide](docs/ci-integration.md) and its PolicyReport prerequisites.
+The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also needs cluster credentials reachable from the scanning process. For a standalone in-cluster scan, try the [RBAC audit Helm chart](docs/rbac-audit.md). It starts suspended, uses a read-only scanner and needs no database. Choose Cilium API-only egress, optional DNS or standard Kubernetes NetworkPolicy. Only the separate publication step needs PolicyReport CRDs.
 
 ## Status
 
@@ -144,7 +144,8 @@ The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also
 | `control-plane/` — CVE + RBAC scanning, contextual scoring, remediation, PDF, CLI | ✅ shipped, tested, in the published image |
 | `dashboard/` — Next.js UI | ✅ shipped |
 | `policies/kyverno/` — admission-time counterparts | ✅ shipped |
-| `deploy/helm/` | 🚧 chart skeleton and lint CI exist; deployment templates pending ([#8](https://github.com/kaaval/kaaval/issues/8)) |
+| [Standalone audit chart](docs/rbac-audit.md) | Local pilot with Kaaval 1.2.0, suspended by default |
+| `deploy/helm/kaaval/` full stack | 🚧 chart skeleton and lint CI exist; deployment templates pending ([#8](https://github.com/kaaval/kaaval/issues/8)) |
 | `agent/`, `cloud-scanner/` — Go engine | 📐 reserved skeletons, not functional (see their READMEs) |
 | `plugins/` — integration descriptors | 📐 reserved, no runtime |
 

@@ -225,30 +225,19 @@ travels with the finding.
 
 `--output policyreport` emits findings as
 [PolicyReport / ClusterPolicyReport](https://github.com/kubernetes-sigs/wg-policy-prototypes/tree/master/policy-report)
-documents (`wgpolicyk8s.io/v1alpha2`) — the Kubernetes Policy WG standard that
-[policy-reporter](https://kyverno.github.io/policy-reporter/), Kyverno, Falco,
-and Trivy-operator all speak. One `PolicyReport` per namespace, one
-`ClusterPolicyReport` for cluster-scoped findings; each result carries the
-contextual score, remediation, and CIS refs in `properties`.
+documents (`wgpolicyk8s.io/v1alpha2`). The RBAC scanner emits one report
+per namespace with findings and a final cluster report even on a clean run.
+Treat the output as sensitive.
 
 ```bash
-python -m app.cli scan rbac --kubeconfig ./kubeconfig --output policyreport \
-    | kubectl apply -f -
-
-kubectl get polr -A      # namespaced findings, PASS/FAIL columns
-kubectl get cpolr        # cluster-scoped findings
+umask 077
+python -m app.cli scan rbac --kubeconfig ./kubeconfig --context-file kaaval.yaml \
+    --output policyreport > reports.yaml
 ```
 
-Kaaval only *emits* the documents — applying them is your pipeline's explicit
-step (shown above), so the scanner itself keeps its read-only contract. With
-policy-reporter installed, Kaaval findings appear in its UI and API under
-`source: Kaaval`, side by side with Kyverno and Falco results, and can fan out
-to its notification targets (Slack, Teams, webhooks).
-
-Planned next (see the roadmap): a Helm chart for one-line install. SARIF
-(`--output sarif`), JUnit XML (`--output junit`), the RBAC scan-diff endpoint
-(`GET /rbac/scan/diff`, for alerting on *new* findings only) and Prometheus
-metrics (`GET /metrics`, see `deploy/observability/`) have since shipped.
+Applying the stream directly can leave previously reported findings behind
+when a namespace becomes clean. Use the [audit reconciliation guide](rbac-audit.md#optional-report-publication)
+for a scoped, reviewed publication from a completed audit Job.
 
 ## GitHub Actions — SARIF upload to Security tab
 
@@ -275,79 +264,12 @@ can copy it in and just swap `--manifests` for your own path.
 
 ## Scheduled in-cluster scans (CronJob)
 
-For continuous posture monitoring, deploy the CronJob manifest under `deploy/`
-to run the headless CLI on a schedule and publish findings as PolicyReport
-documents directly into your cluster.
+Use the [standalone audit chart and rollout guide](rbac-audit.md) for a
+read-only scanner with explicit egress policy. The default schedule is
+suspended. A manual scan emits YAML to the Job log without requiring any
+report CRDs. The separate operator tool previews explicitly selected scope
+and can reconcile owned reports after a successful run.
 
-### Prerequisites
-
-The apply step needs the Policy WG `wgpolicyk8s.io` CRDs
-(`PolicyReport`/`ClusterPolicyReport`) present in the cluster — without them
-the Job fails with `no matches for kind "PolicyReport"`. Install either the
-CRDs alone:
-
-```bash
-kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/wg-policy-prototypes/master/policy-report/crd/wgpolicyk8s.io/v1alpha2/wgpolicyk8s.io_policyreports.yaml
-kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/wg-policy-prototypes/master/policy-report/crd/wgpolicyk8s.io/v1alpha2/wgpolicyk8s.io_clusterpolicyreports.yaml
-```
-
-or [policy-reporter](https://kyverno.github.io/policy-reporter/) (or Kyverno),
-which ships the CRDs and adds a UI for browsing the findings.
-
-### Deploy
-
-```bash
-kubectl apply -f deploy/cronjob.yaml
-```
-
-This creates the `kaaval` namespace, a `kaaval-scanner` ServiceAccount with
-a minimal read-only `ClusterRole` for RBAC objects, a `ClusterRole` with
-write access to `policyreports`/`clusterpolicyreports`, and the CronJob
-itself (scheduled daily at 02:00 UTC by default — edit `spec.schedule` to
-taste).
-
-### Trigger once (for testing)
-
-```bash
-kubectl create job --from=cronjob/kaaval-rbac-scan kaaval-rbac-scan-manual \
-    -n kaaval
-```
-
-Watch it complete:
-
-```bash
-kubectl logs -n kaaval -l app.kubernetes.io/component=rbac-scanner -f
-```
-
-### Verify
-
-```bash
-kubectl get polr -A      # namespaced findings
-kubectl get cpolr        # cluster-scoped findings
-```
-
-Fresh `PolicyReport` and `ClusterPolicyReport` objects appear under
-`source: Kaaval`. If [policy-reporter](https://kyverno.github.io/policy-reporter/)
-is installed, Kaaval findings show up in its UI alongside Kyverno and Falco
-results automatically.
-
-### Security context
-
-The Pod runs as `nobody` (uid 65534), with a read-only root filesystem,
-all Linux capabilities dropped, and `allowPrivilegeEscalation: false`. A
-writable `emptyDir` is mounted at `/tmp` for Python's temporary files.
-
-**SELinux hosts (Fedora, RHEL, CentOS Stream):** no extra volume flags are
-needed because the Pod uses no host-path mounts — the ServiceAccount token
-is a projected volume managed by the kubelet, which sets the correct SELinux
-label automatically. If you see `PermissionError` on token reads, ensure
-your kubelet version is ≥ 1.25 and the `seccompProfile: RuntimeDefault` in
-the manifest is supported by your runtime.
-
-### Customising the schedule and gate
-
-Edit `spec.schedule` in `deploy/cronjob.yaml` for a different cadence, or
-add `--fail-on-severity HIGH` / `--fail-on-score 20` to the `python -m app.cli`
-command to make the Job exit 1 (and fail the CronJob run) when findings
-breach your threshold — useful for alerting via `kubectl get jobs` or a
-monitoring stack watching Job failure events.
+The older `deploy/cronjob.yaml` grants both containers the same report-writing
+identity and starts scheduling immediately. Review [migration steps](rbac-audit.md#migration-and-rollback)
+before switching.

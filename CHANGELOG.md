@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a standalone [RBAC audit chart](docs/rbac-audit.md) with restricted networking, read-only scanning and operator-controlled PolicyReport reconciliation. The legacy CronJob remains available for existing users.
+
 - Upgrade the Kubernetes Python client with its required Pydantic version. Keep existing `postgresql://` deployments on the packaged psycopg2 driver with SQLAlchemy 2.1.
 - Update React and React DOM together to 19.3.1 and group future React dependency updates.
 

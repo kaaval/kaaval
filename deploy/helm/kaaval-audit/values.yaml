@@ -1,0 +1,15 @@
+# Install in a dedicated namespace. Policies isolate every pod there.
+suspend: true
+schedule: "0 2 * * *"
+context:
+  environment: staging
+  data_classification: internal
+  compliance_scope: []
+  exposure: internal
+network:
+  mode: cilium
+  allowDNS: false
+  # Used only for standard NetworkPolicy. One host CIDR per port.
+  apiServers: []
+  # - cidr: 192.0.2.10/32
+  #   port: 6443
