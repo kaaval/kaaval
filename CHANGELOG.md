@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Prepare audit chart 0.2.0 with optional OpenShift-assigned IDs, digest-preserving registry mirrors, existing image pull Secret references and release-specific Helm notes. [Independent cluster trials](docs/audit-pilot.md) are welcome.
 - Add a standalone [RBAC audit chart](docs/rbac-audit.md) with restricted networking, read-only scanning and operator-controlled PolicyReport reconciliation. The legacy CronJob remains available for existing users.
 
 - Upgrade the Kubernetes Python client with its required Pydantic version. Keep existing `postgresql://` deployments on the packaged psycopg2 driver with SQLAlchemy 2.1.

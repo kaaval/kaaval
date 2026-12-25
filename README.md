@@ -137,6 +137,8 @@ Dashboard: http://localhost:3000. API: http://localhost:8000.
 
 The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also needs cluster credentials reachable from the scanning process. For a standalone in-cluster scan, try the [RBAC audit Helm chart](docs/rbac-audit.md). It starts suspended, uses a read-only scanner and needs no database. Choose Cilium API-only egress, optional DNS or standard Kubernetes NetworkPolicy. Only the separate publication step needs PolicyReport CRDs.
 
+Have an authorized staging cluster? Try the [Helm pilot checklist](docs/audit-pilot.md). We welcome sanitized results from EKS, GKE, AKS, OpenShift and on-premises clusters, including failed installs.
+
 ## Status
 
 | Component | State |
@@ -144,7 +146,7 @@ The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also
 | `control-plane/` — CVE + RBAC scanning, contextual scoring, remediation, PDF, CLI | ✅ shipped, tested, in the published image |
 | `dashboard/` — Next.js UI | ✅ shipped |
 | `policies/kyverno/` — admission-time counterparts | ✅ shipped |
-| [Standalone audit chart](docs/rbac-audit.md) | Local pilot with Kaaval 1.2.0, suspended by default |
+| [Standalone audit chart](docs/rbac-audit.md) | Chart 0.2.0 pilot with Kaaval 1.2.0, suspended by default |
 | `deploy/helm/kaaval/` full stack | 🚧 chart skeleton and lint CI exist; deployment templates pending ([#8](https://github.com/kaaval/kaaval/issues/8)) |
 | `agent/`, `cloud-scanner/` — Go engine | 📐 reserved skeletons, not functional (see their READMEs) |
 | `plugins/` — integration descriptors | 📐 reserved, no runtime |

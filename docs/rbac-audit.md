@@ -2,7 +2,18 @@
 
 The [standalone chart](../deploy/helm/kaaval-audit) runs the digest-pinned Kaaval 1.2.0 CLI. It needs neither PostgreSQL nor the dashboard. A manual Job reads live RBAC state and emits sensitive PolicyReport YAML to its logs. Scheduling starts suspended. Only [optional publication](#optional-report-publication) requires report CRDs and an operator with write access.
 
-Use a **new, dedicated namespace** in an authorized test cluster with Kubernetes 1.27+, Helm 3 and kubectl. The isolation policy affects **all** pods in that namespace. Use one release per namespace. The chart rejects default and kube-* namespaces. Check current grants, admission controls and log retention before installing.
+Use a **new, dedicated namespace** in an authorized test cluster with Kubernetes 1.27+, Helm 3 and kubectl. The isolation policy affects **all** pods in that namespace. Use one release per namespace. The chart rejects `default`, `kube-*`, `openshift` and `openshift-*` namespaces. Check current grants, admission controls and log retention before installing.
+
+## Preview without cluster access
+
+Run from the repository root. Helm renders chart 0.2.0 locally. The scanner version remains 1.2.0. The standalone chart has no database dependency.
+
+```bash
+helm lint deploy/helm/kaaval-audit -n kaaval-system --strict
+helm template pilot deploy/helm/kaaval-audit -n kaaval-system
+```
+
+For a portable archive, run `helm package deploy/helm/kaaval-audit`. Treat an archive as a local build until you have independently verified its source. Use the separate [pilot checklist](audit-pilot.md) for an independent platform trial.
 
 ## Pick one network policy
 
@@ -49,12 +60,39 @@ network:
 
 For this alternative use `opts=(-f /path/to/reviewed-values.yaml)` instead of the Cilium block. Review [the staging risk context](../deploy/helm/kaaval-audit/values.yaml) and supply overrides for your environment. Preserve these options for upgrades.
 
+## OpenShift and registry mirrors
+
+For an authorized OpenShift project that assigns workload IDs, append `opts+=(--set openshift.enabled=true)` to your selected network options in Bash. This omits the fixed user ID, group ID and filesystem group. Non-root execution, runtime-default seccomp, a read-only root filesystem and dropped capabilities remain in effect. Check the admitted pod and [OpenShift security context constraints](https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/authentication_and_authorization/managing-pod-security-policies). Do not grant extra privileges to make a failed admission pass.
+
+For a private registry, point `image.repository` at a fully qualified registry path. Mirror the complete image index without rewriting its digest. The chart appends its pinned SHA-256 digest. Tags, credentials in the repository string and digest overrides are unsupported. Supply only [existing pull Secret references](https://kubernetes.io/docs/concepts/containers/images/#specifying-imagepullsecrets-on-a-pod) from the release namespace. No Secret read permission is added to the scanner.
+
+Example override file for an authenticated mirror and a custom scoring context. Remove the pull Secret entry for anonymous mirrors. Keep your network settings in the previously selected options.
+
+```yaml
+image:
+  repository: registry.example.com:8443/security/kaaval
+imagePullSecrets:
+  - name: kaaval-pull
+context:
+  environment: staging
+  data_classification: internal
+  compliance_scope: [PCI-DSS, SOC2]
+  exposure: internal
+```
+
+Append `opts+=(-f /path/to/reviewed-mirror.yaml)` before installation. Use `dev`, `staging` or `production` for environment and `internal` or `internet-facing` for exposure. The CLI reads the mounted YAML and runs `scan rbac --output policyreport`.
+
 ## Install and run once
 
-The namespace manifest enables restricted Pod Security. Creation deliberately stops if the namespace exists. The scanner lists Roles, ClusterRoles, both binding types, Pods and ServiceAccounts only. Pod specs may contain sensitive values. Restrict workload creation, token use, ConfigMap updates, exec, Job management and log access. Check wider grants inherited from other bindings.
+The namespace manifest enables restricted Pod Security. Creation deliberately stops if the namespace exists. For a pre-provisioned dedicated project, review its labels and permissions first and skip only the creation command. For a private registry, have the operator provision the pull Secret in that namespace before installing. The scanner lists Roles, ClusterRoles, both binding types, Pods and ServiceAccounts only. Pod specs may contain sensitive values. Restrict workload creation, token use, ConfigMap updates, exec, Job management and log access. Check wider grants inherited from other bindings.
 
 ```bash
 k create -f deploy/audit/namespace.yaml
+```
+
+With the namespace ready, review the server dry-run and install. The Helm notes include commands for the selected release. Run a single manual Job even if both the notes and this guide are open. On a prepared Cilium cluster the install command alone is `helm --kube-context "$CTX" install pilot "$chart" --namespace kaaval-system`. It leaves the schedule suspended.
+
+```bash
 h template pilot "$chart" "${opts[@]}" | k apply --dry-run=server --validate=strict -f -
 h install pilot "$chart" "${opts[@]}"
 k -n kaaval-system get cronjob pilot-audit
@@ -109,4 +147,4 @@ To pause, upgrade with the same options and `--set suspend=true`. Let active Job
 
 ## Verification scope
 
-Local kind tests used Kubernetes 1.34.0 and Cilium 1.20.6. The chart ran in both Cilium modes. In a disposable namespace one finding cleared after the test account changed. Removing Pod listing caused both attempts to exit 2 and preserved the existing report. Standard dual-stack policy passed server-side validation. Enforcement with other CNIs, managed clusters, IP rotation and large log streams still need testing. Contributors can share sanitized version numbers, CNI settings and pass/fail outcomes via the [first-run form](https://github.com/kaaval/kaaval/issues/new?template=first_run.yml). Omit hostnames, addresses, account names, raw logs, report contents and credentials.
+Local kind tests used Kubernetes 1.34.0 and Cilium 1.20.6. The chart ran in both Cilium modes. In a disposable namespace one finding cleared after the test account changed. Removing Pod listing caused both attempts to exit 2 and preserved the existing report. Standard dual-stack policy passed server-side validation. The 0.2.0 pilot preserved custom settings on upgrade from 0.1.0. A manually assigned high UID worked in kind. OpenShift admission, authenticated mirror pulls, enforcement with other CNIs, managed clusters, IP rotation and large log streams still need independent testing. Contributors can share sanitized version numbers, CNI settings and pass/fail outcomes using the [pilot checklist](audit-pilot.md). Omit hostnames, addresses, account names, raw logs, report contents and credentials.

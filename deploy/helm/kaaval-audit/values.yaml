@@ -1,6 +1,15 @@
 # Install in a dedicated namespace. Policies isolate every pod there.
 suspend: true
 schedule: "0 2 * * *"
+# On OpenShift, let the cluster assign IDs using its security constraints.
+openshift:
+  enabled: false
+# For a mirror, copy the original image index unchanged. The digest is pinned.
+image:
+  repository: ghcr.io/kaaval/kaaval
+# References to existing registry credentials in the release namespace.
+imagePullSecrets: []
+# - name: registry-pull
 context:
   environment: staging
   data_classification: internal

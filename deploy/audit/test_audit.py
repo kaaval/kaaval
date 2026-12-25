@@ -3,6 +3,7 @@
 import hashlib
 import json
 import subprocess
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -67,6 +68,80 @@ class ChartTests(unittest.TestCase):
         self.assertIn("/dev/termination-log", container["args"][0])
         subprocess.run(["sh", "-n"], input=container["args"][0], text=True, check=True)
 
+    @staticmethod
+    def pod(docs):
+        cron = next(doc for doc in docs if doc["kind"] == "CronJob")
+        return cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+
+    def test_project_assigned_ids_only_remove_fixed_ids(self):
+        default = self.pod(self.manifests())
+        project = self.pod(self.manifests("--set", "openshift.enabled=true"))
+        for key in ("runAsUser", "runAsGroup", "fsGroup"):
+            self.assertEqual(default["securityContext"].pop(key), 10001)
+        self.assertEqual(project, default)
+        self.assertTrue(project["securityContext"]["runAsNonRoot"])
+        self.assertEqual(
+            project["securityContext"]["seccompProfile"]["type"], "RuntimeDefault"
+        )
+
+    def test_mirror_retains_digest_and_read_only_role(self):
+        repo = "registry.example.com:8443/security/kaaval"
+        docs = self.manifests(
+            "--set",
+            "openshift.enabled=true,image.repository=" + repo,
+            "--set",
+            "imagePullSecrets[0].name=kaaval-pull",
+        )
+        original = self.manifests()
+        spec = self.pod(docs)
+        self.assertNotIn("imagePullSecrets", self.pod(original))
+        image = self.pod(original)["containers"][0]["image"]
+        self.assertEqual(
+            spec["containers"][0]["image"], repo + "@" + image.split("@")[1]
+        )
+        self.assertEqual(spec["imagePullSecrets"], [{"name": "kaaval-pull"}])
+        self.assertNotIn("Secret", [d["kind"] for d in docs])
+        self.assertEqual(
+            [d for d in docs if d["kind"] != "CronJob"],
+            [d for d in original if d["kind"] != "CronJob"],
+        )
+
+    def test_context_reaches_cli(self):
+        docs = self.manifests(
+            "--set",
+            "context.environment=production,context.data_classification=pii",
+            "--set",
+            "context.compliance_scope={PCI-DSS,SOC2}",
+        )
+        config = next(d for d in docs if d["kind"] == "ConfigMap")
+        self.assertEqual(
+            yaml.safe_load(config["data"]["kaaval.yaml"]),
+            {
+                "environment": "production",
+                "exposure": "internal",
+                "data_classification": "pii",
+                "compliance_scope": ["PCI-DSS", "SOC2"],
+            },
+        )
+        self.assertIn(
+            "scan rbac --context-file /etc/kaaval/kaaval.yaml --output policyreport",
+            self.pod(docs)["containers"][0]["args"][0],
+        )
+
+    def test_packaged_chart_matches_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(
+                ["helm", "package", str(CHART), "--destination", directory],
+                capture_output=True,
+                check=True,
+            )
+            (archive,) = Path(directory).glob("*.tgz")
+            actual = subprocess.check_output(
+                ["helm", "template", "trial", str(archive), "-n", "audit-lab"],
+                text=True,
+            )
+            self.assertEqual(list(yaml.safe_load_all(actual)), self.manifests())
+
     def test_cilium(self):
         for dns in (False, True):
             docs = self.manifests("--set", f"network.allowDNS={str(dns).lower()}")
@@ -103,7 +178,7 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(set(dns["to"][0]), {"namespaceSelector", "podSelector"})
 
     def test_invalid(self):
-        for ns in ("default", "kube-system"):
+        for ns in ("default", "kube-system", "openshift", "openshift-monitoring"):
             self.assertNotEqual(render(namespace=ns).returncode, 0)
         for value in (
             "network.mode=other",
@@ -112,6 +187,19 @@ class ChartTests(unittest.TestCase):
             "network.mode=standard,network.apiServers[0].cidr=::/0,network.apiServers[0].port=443",
             "network.allowDNS=yes",
             "suspend=1",
+            "openshift.enabled=1",
+            "image.repository=https://registry.example.org/repo",
+            "image.repository=registry.example.org/team/kaaval:latest",
+            "image.repository=registry.example.org/repo@sha256:abc",
+            "image.repository=user:pass@registry.example.org/kaaval",
+            "imagePullSecrets[0].name=invalid/name",
+            "imagePullSecrets[0].password=example",
+            "image.tag=latest",
+            "rbac.policyReportWrite=true",
+            "context.environment=development",
+            "context.exposure=air-gapped",
+            "cronjob.scanTarget=cluster",
+            "mode=full",
         ):
             self.assertNotEqual(render("--set", value).returncode, 0, value)
 
