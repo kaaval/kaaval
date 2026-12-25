@@ -7,19 +7,19 @@ Run the [README quickstart](../README.md#quickstart) with Git and Docker. Keep t
 Run the same fixture with a severity threshold:
 
 ```bash
-docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:1.2.0 \
+docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:1.3.0 \
   scan rbac --manifests /scan/rbac-fixtures.yaml --fail-on-severity HIGH
 echo "$?"
 ```
 
-In an interactive shell the second command should print `1`. The scan completed and found a breach. Exit `0` means the gate passed. A CLI input error returns `2`. For a repeatable CI run, pin the tested image digest in your workflow. See the [CI guide](ci-integration.md).
+In an interactive shell the second command should print `1`. The scan completed and found a breach. Exit `0` means the gate passed. A CLI input error returns `2`. For repeatable CI runs, replace the version tag with the verified [1.3.0](https://github.com/kaaval/kaaval/releases/tag/v1.3.0) image reference `ghcr.io/kaaval/kaaval@sha256:662d70a220d22a9ed10fd1712a450e4fbe7cc247b2a2674d49a1720b5cafd30a`. See the [CI guide](ci-integration.md).
 
 ## Import an existing image scan
 
 Use the bundled Trivy JSON as input to the same image:
 
 ```bash
-docker run --rm -v "$PWD/control-plane/tests/fixtures:/reports:ro,z" ghcr.io/kaaval/kaaval:1.2.0 \
+docker run --rm -v "$PWD/control-plane/tests/fixtures:/reports:ro,z" ghcr.io/kaaval/kaaval:1.3.0 \
   scan image --from-trivy /reports/trivy_report_sample.json --output json
 ```
 

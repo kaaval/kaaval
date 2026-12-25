@@ -6,14 +6,14 @@ Use a **new, dedicated namespace** in an authorized test cluster with Kubernetes
 
 ## Preview without cluster access
 
-Run from the repository root. Helm renders chart 0.2.0 locally. The scanner version remains 1.2.0. The standalone chart has no database dependency.
+To preview the published package, [verify and render signed chart 0.2.0](chart-release.md#verify-chart-020). To preview a source checkout instead, run these commands from the repository root.
 
 ```bash
 helm lint deploy/helm/kaaval-audit -n kaaval-system --strict
 helm template pilot deploy/helm/kaaval-audit -n kaaval-system
 ```
 
-See the [chart distribution guide](chart-release.md) for signing and post-publication checks. For a portable archive, run `helm package deploy/helm/kaaval-audit`. Treat an archive as a local build until you have independently verified its source. Use the separate [pilot checklist](audit-pilot.md) for an independent platform trial.
+For a portable archive, run `helm package deploy/helm/kaaval-audit`. Treat an archive as a local build until you have independently verified its source. Use the separate [pilot checklist](audit-pilot.md) for an independent platform trial.
 
 ## Pick one network policy
 
@@ -32,7 +32,7 @@ set -euo pipefail
 : "${CTX:?Set CTX to your approved test context}"
 k() { kubectl --context "$CTX" "$@"; }
 h() { helm --kube-context "$CTX" --namespace kaaval-system "$@"; }
-chart=deploy/helm/kaaval-audit
+chart=${chart:-deploy/helm/kaaval-audit}
 k get nodes
 k get service kubernetes -n default -o wide
 k get endpointslices.discovery.k8s.io -n default -l kubernetes.io/service-name=kubernetes -o wide
