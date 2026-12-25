@@ -7,13 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.3.0] - Pending release
+## [1.3.0] - 2026-12-25
 
 ### Standalone RBAC audit
 
 - Run a read-only audit with the [standalone Helm chart](https://github.com/kaaval/kaaval/tree/5579ad116ffd4be071540cec91e874c7c336bbf3/deploy/helm/kaaval-audit). It starts suspended and needs no database. Choose Cilium API-only egress or configure standard NetworkPolicy, with optional DNS. [#251](https://github.com/kaaval/kaaval/pull/251)
 - Preview selected PolicyReport destinations before publishing with a separate operator identity. The helper checks the completed Job, digest and existing ownership. Clearing a missing namespace requires operator confirmation of coverage.
 - Use a digest-preserving image mirror, reference existing registry pull Secrets, or let OpenShift assign project IDs. Helm prints release-specific verification commands. [#252](https://github.com/kaaval/kaaval/pull/252)
+- Add a manual workflow to publish and verify signed Helm charts independently of application releases. See the [chart verification guide](https://github.com/kaaval/kaaval/blob/18cdc33e3f91ab2c2822c5b21e8ef1623d39824d/docs/chart-release.md). [#254](https://github.com/kaaval/kaaval/pull/254)
 
 ### Compatibility and dependencies
 
