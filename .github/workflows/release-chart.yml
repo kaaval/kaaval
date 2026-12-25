@@ -1,0 +1,86 @@
+name: Publish signed Kaaval audit chart
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact audit chart version from Chart.yaml, without v
+        required: true
+        type: string
+      source_sha:
+        description: Full reviewed main commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaaval-audit-chart-publication
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'kaaval/kaaval' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the selected version and revision
+        env:
+          VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fx 'name: kaaval-audit' deploy/helm/kaaval-audit/Chart.yaml
+          grep -Fx "version: $VERSION" deploy/helm/kaaval-audit/Chart.yaml
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+        with:
+          version: v3.19.4
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+      - name: Lint and test the chart
+        run: |
+          python -m pip install "$(grep '^pyyaml==' control-plane/requirements.txt)"
+          helm lint deploy/helm/kaaval-audit -n kaaval-system --strict
+          python -m unittest discover -s deploy/audit -v
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+        with:
+          version: v3.19.4
+      - name: Install checksum-pinned Cosign for Linux amd64
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 -o cosign
+          echo '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  cosign' | sha256sum -c -
+          chmod +x cosign
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish and verify the new chart digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          export HELM_REGISTRY_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          python3 deploy/audit/publish_chart.py

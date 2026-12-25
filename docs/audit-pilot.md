@@ -23,7 +23,7 @@
 
 ## Send sanitized feedback
 
-Search [existing issues](https://github.com/kaaval/kaaval/issues?q=is%3Aissue+helm) first. Add results to a matching issue or use the [first-run form](https://github.com/kaaval/kaaval/issues/new?template=first_run.yml). An agent may draft the summary for an operator to review. Publish only with permission. Report security issues privately using [SECURITY.md](../SECURITY.md).
+Share sanitized trial results in [the open pilot thread](https://github.com/kaaval/kaaval/issues/253). For a different first-run question use the [feedback form](https://github.com/kaaval/kaaval/issues/new?template=first_run.yml). An agent may draft the summary for an operator to review. Publish only with permission. Report security issues privately using [SECURITY.md](../SECURITY.md).
 
 ```text
 Chart / scanner / Helm / Kubernetes versions
