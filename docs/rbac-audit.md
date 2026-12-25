@@ -13,7 +13,7 @@ helm lint deploy/helm/kaaval-audit -n kaaval-system --strict
 helm template pilot deploy/helm/kaaval-audit -n kaaval-system
 ```
 
-For a portable archive, run `helm package deploy/helm/kaaval-audit`. Treat an archive as a local build until you have independently verified its source. Use the separate [pilot checklist](audit-pilot.md) for an independent platform trial.
+See the [chart distribution guide](chart-release.md) for signing and post-publication checks. For a portable archive, run `helm package deploy/helm/kaaval-audit`. Treat an archive as a local build until you have independently verified its source. Use the separate [pilot checklist](audit-pilot.md) for an independent platform trial.
 
 ## Pick one network policy
 
