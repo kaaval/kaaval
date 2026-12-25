@@ -80,12 +80,12 @@ Kaaval is fully open source under Apache-2.0 — no open-core split, no feature 
 
 ### 1. Try a scan on sample data
 
-With Git and Docker running, scan the bundled Kubernetes RBAC fixture:
+With Git and Docker running, scan the bundled Kubernetes RBAC fixture using [Kaaval 1.3.0](https://github.com/kaaval/kaaval/releases/tag/v1.3.0) for Linux amd64.
 
 ```bash
 git clone https://github.com/kaaval/kaaval.git
 cd kaaval
-docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:1.2.0 \
+docker run --rm -v "$PWD/hack/dev:/scan:ro,z" ghcr.io/kaaval/kaaval:1.3.0 \
   scan rbac --manifests /scan/rbac-fixtures.yaml --output table
 ```
 
@@ -96,7 +96,7 @@ The sample directory is mounted read-only. The `z` option lets Docker read this 
 Straight from the published image, no build:
 
 ```bash
-docker run --rm -v "$PWD/k8s:/scan:ro" ghcr.io/kaaval/kaaval:1.2.0 \
+docker run --rm -v "$PWD/k8s:/scan:ro" ghcr.io/kaaval/kaaval:1.3.0 \
     scan rbac --manifests /scan --fail-on-score 20
 ```
 
@@ -146,7 +146,7 @@ Have an authorized staging cluster? Try the [Helm pilot checklist](docs/audit-pi
 | `control-plane/` — CVE + RBAC scanning, contextual scoring, remediation, PDF, CLI | ✅ shipped, tested, in the published image |
 | `dashboard/` — Next.js UI | ✅ shipped |
 | `policies/kyverno/` — admission-time counterparts | ✅ shipped |
-| [Standalone audit chart](docs/rbac-audit.md) | Chart 0.2.0 pilot with Kaaval 1.2.0, suspended by default |
+| [Standalone audit chart](docs/rbac-audit.md) | [Signed chart 0.2.0](docs/chart-release.md#verify-chart-020) with Kaaval 1.2.0, suspended by default |
 | `deploy/helm/kaaval/` full stack | 🚧 chart skeleton and lint CI exist; deployment templates pending ([#8](https://github.com/kaaval/kaaval/issues/8)) |
 | `agent/`, `cloud-scanner/` — Go engine | 📐 reserved skeletons, not functional (see their READMEs) |
 | `plugins/` — integration descriptors | 📐 reserved, no runtime |
