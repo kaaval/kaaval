@@ -7,11 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Prepare audit chart 0.2.0 with optional OpenShift-assigned IDs, digest-preserving registry mirrors, existing image pull Secret references and release-specific Helm notes. [Independent cluster trials](docs/audit-pilot.md) are welcome.
-- Add a standalone [RBAC audit chart](docs/rbac-audit.md) with restricted networking, read-only scanning and operator-controlled PolicyReport reconciliation. The legacy CronJob remains available for existing users.
+## [1.3.0] - Pending release
 
-- Upgrade the Kubernetes Python client with its required Pydantic version. Keep existing `postgresql://` deployments on the packaged psycopg2 driver with SQLAlchemy 2.1.
-- Update React and React DOM together to 19.3.1 and group future React dependency updates.
+### Standalone RBAC audit
+
+- Run a read-only audit with the [standalone Helm chart](https://github.com/kaaval/kaaval/tree/5579ad116ffd4be071540cec91e874c7c336bbf3/deploy/helm/kaaval-audit). It starts suspended and needs no database. Choose Cilium API-only egress or configure standard NetworkPolicy, with optional DNS. [#251](https://github.com/kaaval/kaaval/pull/251)
+- Preview selected PolicyReport destinations before publishing with a separate operator identity. The helper checks the completed Job, digest and existing ownership. Clearing a missing namespace requires operator confirmation of coverage.
+- Use a digest-preserving image mirror, reference existing registry pull Secrets, or let OpenShift assign project IDs. Helm prints release-specific verification commands. [#252](https://github.com/kaaval/kaaval/pull/252)
+
+### Compatibility and dependencies
+
+- Keep existing `postgresql://` connections on the packaged psycopg2 driver with SQLAlchemy 2.1. Update the Kubernetes client and Pydantic together. Align React and React DOM at 19.3.1. [#246](https://github.com/kaaval/kaaval/pull/246)
+- Update the dashboard Axios dependency to 1.22.0. [#243](https://github.com/kaaval/kaaval/pull/243)
+
+### Before upgrading
+
+Chart 0.2.0 still pins the Kaaval 1.2.0 scanner. The application and chart have separate versions. Use a dedicated namespace. Review the [migration guide](https://github.com/kaaval/kaaval/blob/5579ad116ffd4be071540cec91e874c7c336bbf3/docs/rbac-audit.md#migration-and-rollback) before replacing the legacy CronJob. Installing the chart leaves older write grants in place.
+
+Local kind tests covered Cilium and a simulated high UID. Independent managed-cluster, OpenShift admission and authenticated mirror results are welcome in [#253](https://github.com/kaaval/kaaval/issues/253).
 
 ## [1.2.0] - 2026-12-19
 
