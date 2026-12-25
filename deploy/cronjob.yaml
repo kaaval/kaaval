@@ -1,3 +1,7 @@
+# Legacy example. Applying this file enables scheduling and grants the scanner
+# report writes. For new installations use the suspended, read-only Helm
+# chart in deploy/helm/kaaval-audit. See docs/rbac-audit.md for migration.
+#
 # Kaaval scheduled in-cluster RBAC scan — CronJob manifest
 #
 # Runs the headless CLI on a schedule, emits PolicyReport documents, and

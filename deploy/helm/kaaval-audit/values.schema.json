@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["suspend", "schedule", "network", "context"],
+  "properties": {
+    "suspend": {"type": "boolean"},
+    "schedule": {"type": "string", "minLength": 1},
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment", "data_classification", "exposure", "compliance_scope"],
+      "properties": {
+        "environment": {"enum": ["production", "staging", "dev"]},
+        "data_classification": {"enum": ["public", "internal", "pii", "financial", "phi"]},
+        "exposure": {"enum": ["internal", "internet-facing"]},
+        "compliance_scope": {"type": "array", "items": {"enum": ["PCI-DSS", "HIPAA", "SOC2"]}}
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "allowDNS", "apiServers"],
+      "properties": {
+        "mode": {"enum": ["cilium", "standard"]},
+        "allowDNS": {"type": "boolean"},
+        "apiServers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cidr", "port"],
+            "properties": {
+              "cidr": {"type": "string", "pattern": "^([0-9]+[.][0-9]+[.][0-9]+[.][0-9]+/32|[a-fA-F0-9:]*:[a-fA-F0-9:]+/128)$"},
+              "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+            }
+          }
+        }
+      }
+    }
+  }
+}

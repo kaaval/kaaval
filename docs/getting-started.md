@@ -31,6 +31,8 @@ With Git, Make, and Python 3.14 available as `python3`, run `make scan-manifests
 
 For a live RBAC scan, also install Docker, kind, and kubectl. Run `make setup-dev` to create the disposable cluster and load the sample. Check that `kubectl config current-context` prints `kind-kaaval-dev` before running `make scan`. When finished, run `make teardown-dev` to delete that cluster. For the dashboard and database, follow the [Compose instructions](../README.md#3-full-stack-with-the-dashboard).
 
+For a read-only Job on an authorized cluster with network policy enforcement, follow the [standalone audit guide](rbac-audit.md). The default kind networking setup is insufficient for the isolation test.
+
 ## Tell us how your first scan went
 
 Did your result differ, or did a step need a guess? [Open a bug report](https://github.com/kaaval/kaaval/issues/new?template=bug_report.yml) with your OS, Docker or Python version, the sample command, and the expected and observed output. A short excerpt using the public fixture is enough.

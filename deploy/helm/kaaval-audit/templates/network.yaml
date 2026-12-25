@@ -1,0 +1,83 @@
+{{- $name := include "audit.name" . -}}
+{{- $net := .Values.network -}}
+{{- if eq $net.mode "cilium" }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ $name }}-isolate
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  endpointSelector: {}
+  ingress: [{}]
+  egress: [{}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ $name }}-egress
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  endpointSelector:
+    matchLabels:
+      "k8s:app.kubernetes.io/name": kaaval-scanner
+      "k8s:app.kubernetes.io/instance": {{ .Release.Name | quote }}
+      "io.cilium.k8s.policy.serviceaccount": {{ $name }}
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - {port: "443", protocol: TCP}
+            - {port: "6443", protocol: TCP}
+    {{- if $net.allowDNS }}
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: UDP}
+            - {port: "53", protocol: TCP}
+    {{- end }}
+{{- else if eq $net.mode "standard" }}
+{{- if not $net.apiServers }}{{ fail "standard mode requires network.apiServers" }}{{ end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-isolate
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-egress
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  podSelector:
+    matchLabels:
+{{ include "audit.selector" . | indent 6 }}
+  policyTypes: [Egress]
+  egress:
+    {{- range $net.apiServers }}
+    - to:
+        - ipBlock:
+            cidr: {{ .cidr | quote }}
+      ports:
+        - {protocol: TCP, port: {{ .port }}}
+    {{- end }}
+    {{- if $net.allowDNS }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    {{- end }}
+{{- else }}{{ fail "choose cilium or standard network mode" }}
+{{- end }}
