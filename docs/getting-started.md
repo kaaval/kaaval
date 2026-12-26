@@ -25,6 +25,10 @@ docker run --rm -v "$PWD/control-plane/tests/fixtures:/reports:ro,z" ghcr.io/kaa
 
 Inspect the findings and their contextual scores. To try your own report, mount its directory read-only and pass its filename under `/reports/`. For Grype JSON, use `--from-grype`. See the [report import guide](trivy-grype-integration.md).
 
+## Inspect the Helm chart before installing
+
+[Download and run the chart preview](chart-release.md#download-and-preview-without-a-cluster) with curl and Bash. It verifies the signed chart and renders the scanner permissions locally. You need Helm and Cosign, with no Kubernetes credentials. Chart 0.2.0 pins scanner 1.2.0.
+
 ## Run from source or try a live cluster
 
 With Git, Make, and Python 3.14 available as `python3`, run `make scan-manifests` from the checkout. The first run creates `.venv` and installs dependencies.

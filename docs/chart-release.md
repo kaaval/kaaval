@@ -6,6 +6,25 @@ The manual [chart workflow](../.github/workflows/release-chart.yml) prepares a H
 
 The [publication workflow](https://github.com/kaaval/kaaval/actions/runs/51810045763) signed the [reviewed chart](https://github.com/kaaval/kaaval/tree/d8af1e897699b91927547a94c01cb25805725e4e/deploy/helm/kaaval-audit) on December 25, 2026. It pins the [Kaaval 1.2.0 scanner](https://github.com/kaaval/kaaval/releases/tag/v1.2.0). The separate application release is 1.3.0.
 
+### Download and preview without a cluster
+
+Use a fresh directory on Linux with Bash, curl, sha256sum, Helm 3.19.4 and Cosign 3.1.7. The [preview script](../deploy/audit/verify-chart.sh) downloads the signed chart from GHCR without logging in. It never installs a release or starts a scan.
+
+```bash
+curl -fsSL -o verify-chart.sh https://raw.githubusercontent.com/kaaval/kaaval/main/deploy/audit/verify-chart.sh &&
+  echo '7aa15faf6982c1865fc925064f7f6d82f100d1c89369e531f62ab85b256f7c6c  verify-chart.sh' | sha256sum -c -
+```
+
+Wait for `verify-chart.sh: OK` and inspect the file before running it. Stop on any download or checksum error. The checksum above covers the script. The script separately verifies the chart signature, signing workflow, source revision and archive checksum.
+
+```bash
+bash verify-chart.sh
+```
+
+Look for `suspend: true` and two rules with `verbs: ["list"]`. Review the full `rendered.yaml` at the printed path. The temporary directory also contains the verified archive. From a checkout you can run `bash deploy/audit/verify-chart.sh` directly.
+
+### Verify each step manually
+
 Use Helm 3.19.4 and Cosign 3.1.7 in a fresh Bash session. These commands verify the public signature, download the archive by digest without registry credentials, check its SHA-256 and render a suspended CronJob locally. No cluster is required. See the [Helm OCI guide](https://helm.sh/docs/v3/topics/registries/) and [Cosign verification guide](https://docs.sigstore.dev/cosign/verifying/verify/).
 
 ```bash

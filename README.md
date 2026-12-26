@@ -137,7 +137,7 @@ Dashboard: http://localhost:3000. API: http://localhost:8000.
 
 The Compose file starts PostgreSQL, the API, and the dashboard. A live scan also needs cluster credentials reachable from the scanning process. For a standalone in-cluster scan, try the [RBAC audit Helm chart](docs/rbac-audit.md). It starts suspended, uses a read-only scanner and needs no database. Choose Cilium API-only egress, optional DNS or standard Kubernetes NetworkPolicy. Only the separate publication step needs PolicyReport CRDs.
 
-Have an authorized staging cluster? Try the [Helm pilot checklist](docs/audit-pilot.md). [Share sanitized results in #253](https://github.com/kaaval/kaaval/issues/253). We welcome EKS, GKE, AKS, OpenShift and on-premises trials, including failed installs.
+[Preview the signed chart with curl and Bash](docs/chart-release.md#download-and-preview-without-a-cluster) to inspect the RBAC rules locally before installing. Have an authorized staging cluster? Try the [Helm pilot checklist](docs/audit-pilot.md). [Share sanitized results in #253](https://github.com/kaaval/kaaval/issues/253). We welcome EKS, GKE, AKS, OpenShift and on-premises trials, including failed installs.
 
 ## Status
 
